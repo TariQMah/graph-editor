@@ -1,5 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>moritzbrantner/coding-agent-conventions"],
-  "platformAutomerge": true
+  "platformAutomerge": true,
+  "packageRules": [
+    {
+      "description": "Keep the browser E2E runner on Ubuntu 24.04: the hosted 26.04 image fails Playwright dependency installation and actionlint does not recognise the label yet (see ca85620).",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["ubuntu"],
+      "allowedVersions": "<26"
+    }
+  ]
 }
