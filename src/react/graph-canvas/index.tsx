@@ -38,6 +38,14 @@ export {
   type GraphCanvasVirtualizationOptions,
   type GraphCanvasVisibleArea,
 } from "./render-plan";
+export {
+  createGraphCanvasWorkCounters,
+  diffGraphCanvasWorkCounters,
+  graphCanvasWorkCounterNames,
+  resetGraphCanvasWorkCounters,
+  type GraphCanvasWorkCounter,
+  type GraphCanvasWorkCounters,
+} from "./work-counters";
 
 export { GraphCanvas } from "./components/GraphCanvas";
 export { GraphCanvasNode } from "./components/GraphCanvasNode";

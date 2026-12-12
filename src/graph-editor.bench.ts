@@ -9,6 +9,8 @@ import {
   getGraphCanvasConnectionValidity,
   getGraphCanvasEdgeCurveBounds,
   planGraphCanvasEdgeRender,
+  planGraphCanvasNodeRender,
+  resolveGraphCanvasVirtualization,
   getGraphEditorSelectionFromBounds,
   getGraphEditorSelectionFromSpatialIndex,
   graphEditorBoundsIntersect,
@@ -23,6 +25,12 @@ import {
   type GraphCanvasNodeData,
   type GraphEditorDocument,
 } from "@moritzbrantner/graph-editor";
+
+import {
+  createLargeGraphEdges,
+  createLargeGraphNodes,
+  largeGraphFixtureSizes,
+} from "../examples/workbench/src/large-graph-fixtures";
 
 const small = createBenchmarkDocument(100);
 const medium = createBenchmarkDocument(1_000);
@@ -225,6 +233,59 @@ describe("graph canvas edge culling", () => {
 
     bench(`test every edge's curve bounds in ${name}-node chain`, () => {
       document.edges.filter((edge) => graphEditorBoundsIntersect(queryBounds, getEdgeBounds(edge)));
+    });
+  }
+});
+
+// Informational wall-clock companions of the deterministic work ratchets in
+// `src/index-tests/canvas-work-counters.test.ts`, on the same representative fixtures.
+describe("graph canvas render planning on representative fixtures", () => {
+  const virtualization = resolveGraphCanvasVirtualization(undefined);
+  const visibleBounds = { x: 4_800, y: 1_800, width: 1_200, height: 640 };
+
+  for (const [size, counts] of Object.entries(largeGraphFixtureSizes)) {
+    const nodes = createLargeGraphNodes(counts.nodes);
+    const edges = createLargeGraphEdges(counts.nodes, counts.edges);
+    const name = `${size} (${counts.nodes}/${counts.edges})`;
+    const getNodeBounds = (node: GraphCanvasNodeData) => ({
+      x: node.x,
+      y: node.y,
+      ...getGraphEditorNodeSize(node),
+    });
+    const nodeById = new Map(nodes.map((node) => [node.id, node] as const));
+    const nodeIndex = createGraphEditorSpatialIndex({ nodes, edges: [] }, { getNodeBounds });
+    const edgeIndex = createGraphEditorSpatialIndex(
+      { nodes: edges, edges: [] } as unknown as GraphEditorDocument,
+      {
+        getNodeBounds: (edge) => {
+          const { sourceNodeId, targetNodeId } = edge as unknown as GraphCanvasEdge;
+          const source = getNodeBounds(nodeById.get(sourceNodeId)!);
+          const target = getNodeBounds(nodeById.get(targetNodeId)!);
+          return getGraphCanvasEdgeCurveBounds(
+            { x: source.x + source.width, y: source.y + source.height / 2 },
+            { x: target.x, y: target.y + target.height / 2 },
+          );
+        },
+      },
+    );
+
+    bench(`plan nodes and edges for a viewport in ${name}`, () => {
+      const plan = planGraphCanvasNodeRender({
+        nodes,
+        hiddenNodeIds: new Set(),
+        index: nodeIndex,
+        visibleBounds,
+        zoom: 1,
+        virtualization,
+        pinnedNodeIds: [],
+        nodeIds: nodeById,
+      });
+      planGraphCanvasEdgeRender({
+        edges,
+        index: edgeIndex,
+        queryBounds: plan.queryBounds,
+        pinnedEdgeIds: [],
+      });
     });
   }
 });

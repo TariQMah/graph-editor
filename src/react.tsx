@@ -39,6 +39,12 @@ export {
   type GraphCanvasVirtualization,
   type GraphCanvasVirtualizationOptions,
   type GraphCanvasVisibleArea,
+  createGraphCanvasWorkCounters,
+  diffGraphCanvasWorkCounters,
+  graphCanvasWorkCounterNames,
+  resetGraphCanvasWorkCounters,
+  type GraphCanvasWorkCounter,
+  type GraphCanvasWorkCounters,
 } from "./react/graph-canvas";
 export {
   getGraphWorkbenchCommandFromKeyboardEvent,

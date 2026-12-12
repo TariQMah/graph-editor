@@ -23,6 +23,10 @@ async function readState(page: Page) {
   };
 }
 
+async function edgeCount(page: Page) {
+  return Number(await page.getByLabel("Large graph state").getAttribute("data-edge-count"));
+}
+
 test("bounds the rendered DOM on a 5,000-node graph and announces the count", async ({ page }) => {
   const surface = await openLargeGraph(page);
   const rendered = await renderedNodeCount(page);
@@ -165,4 +169,42 @@ test("virtualization off renders every node", async ({ page }) => {
   await page.goto("/?fixture=large-graph&nodes=600&virtualization=off");
   await expect(page.locator('[data-slot="workflow-builder-node"]')).toHaveCount(600);
   await expect(page.locator('[data-slot="workflow-builder-render-status"]')).toHaveCount(0);
+});
+
+test("creates a connection between rendered nodes while culling", async ({ page }, testInfo) => {
+  test.skip(isMobileProject(testInfo.project.name), "Pointer gestures are covered on desktop");
+  // Without e100, n101's input is free, so n0 -> n101 is a valid new connection.
+  await page.goto("/?fixture=large-graph&omitEdge=e100");
+  await expect(page.locator('[data-slot="workflow-builder-surface"]')).toHaveAttribute(
+    "data-virtualized",
+    "true",
+  );
+  const before = await edgeCount(page);
+  const output = (await page
+    .locator('[data-node-id="n0"] [data-slot="workflow-node-port"][data-port-direction="output"]')
+    .boundingBox())!;
+  const input = (await page
+    .locator('[data-node-id="n101"] [data-slot="workflow-node-port"][data-port-direction="input"]')
+    .boundingBox())!;
+
+  await page.mouse.move(output.x + output.width / 2, output.y + output.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(input.x + input.width / 2, input.y + input.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => edgeCount(page)).toBe(before + 1);
+  expect(await renderedNodeCount(page)).toBeLessThan(200);
+});
+
+test("fit view on a large graph stays culled and bounded", async ({ page }) => {
+  const surface = await openLargeGraph(page);
+  await page.getByRole("button", { name: "Fit view" }).click();
+  // The 5,000-node grid is wider than minimum zoom can show, so fit view clamps to it.
+  await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(0.1);
+  await expect(surface).toHaveAttribute("data-virtualized", "true");
+  const rendered = await renderedNodeCount(page);
+  expect(rendered).toBeGreaterThan(200);
+  expect(rendered).toBeLessThan(1_800);
+  await expect(page.locator('[data-slot="workflow-builder-render-status"]')).toHaveText(
+    `Showing ${rendered.toLocaleString("en-US")} of 5,000 nodes`,
+  );
 });
