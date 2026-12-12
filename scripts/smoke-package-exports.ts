@@ -48,6 +48,7 @@ const modules = [
     exports: [
       "GraphCanvas",
       "GraphCanvasToolbar",
+      "createGraphCanvasWorkCounters",
       "GraphNode",
       "GraphWorkbench",
       "GraphWorkbenchContextPad",

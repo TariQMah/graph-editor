@@ -79,6 +79,7 @@ import { GraphCanvasNode } from "./GraphCanvasNode";
 import { GraphCanvasToolbar } from "./GraphCanvasToolbar";
 
 const graphCanvasConnectionDragThreshold = 4;
+const noGroupBounds: ReturnType<typeof getGraphEditorGroupBounds> = [];
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
@@ -146,6 +147,7 @@ export function GraphCanvas({
   toolbarLabel = "Workflow",
   measurePorts = "auto",
   virtualization,
+  workCounters,
   renderNodeBody,
   getNodeBodyHeight,
   renderMinimizedNodeContent,
@@ -186,6 +188,9 @@ export function GraphCanvas({
   const suppressNextPortClickRef = React.useRef(false);
   const pendingDragNodesRef = React.useRef<GraphCanvasNodeData[] | null>(null);
   const dragFrameRef = React.useRef<number | null>(null);
+  // Diagnostics sink; read through a ref so passing one never re-runs memos.
+  const workRef = React.useRef(workCounters);
+  workRef.current = workCounters;
   const currentViewport = viewport ?? {
     ...internalViewport,
     zoom: zoom ?? internalViewport.zoom ?? internalZoom,
@@ -265,14 +270,22 @@ export function GraphCanvas({
       : (currentSelectedGroupIds.at(-1) ?? null);
   const hiddenNodeIdSet = React.useMemo(() => new Set(hiddenNodeIds ?? []), [hiddenNodeIds]);
   const hiddenEdgeIdSet = React.useMemo(() => new Set(hiddenEdgeIds ?? []), [hiddenEdgeIds]);
-  const visibleEdges = React.useMemo(
-    () => edges.filter((edge) => !hiddenEdgeIdSet.has(edge.id)),
-    [edges, hiddenEdgeIdSet],
-  );
-  const nodeById = React.useMemo(
-    () => new Map(nodes.map((node) => [node.id, node] as const)),
-    [nodes],
-  );
+  const { visibleEdges, visibleEdgeIds } = React.useMemo(() => {
+    if (workRef.current) workRef.current.edgeScans += 1;
+    const visible: GraphCanvasEdge[] = [];
+    const ids = new Set<string>();
+    for (const edge of edges) {
+      if (!hiddenEdgeIdSet.has(edge.id)) {
+        visible.push(edge);
+        ids.add(edge.id);
+      }
+    }
+    return { visibleEdges: visible, visibleEdgeIds: ids };
+  }, [edges, hiddenEdgeIdSet]);
+  const nodeById = React.useMemo(() => {
+    if (workRef.current) workRef.current.nodeScans += 1;
+    return new Map(nodes.map((node) => [node.id, node] as const));
+  }, [nodes]);
   const layoutOptions = React.useMemo(
     () => ({
       showPortColumnHeaders,
@@ -289,28 +302,29 @@ export function GraphCanvas({
     () => edges.find((edge) => edge.id === currentSelectedEdgeId),
     [currentSelectedEdgeId, edges],
   );
-  const nodeBounds = React.useMemo(
-    () =>
-      new Map(
-        nodes.map((node) => {
-          const size = getGraphNodeSize(node, layoutOptions);
-          return [node.id, { x: node.x, y: node.y, width: size.width, height: size.height }];
-        }),
-      ),
-    [layoutOptions, nodes],
-  );
-  const groupBounds = React.useMemo(
-    () =>
-      getGraphEditorGroupBounds(
-        selectionDocument,
-        (node) => {
-          const bounds = nodeBounds.get(node.id);
-          return bounds ?? { x: node.x, y: node.y, ...graphNodeSizeFallback() };
-        },
-        { hiddenNodeIds },
-      ),
-    [hiddenNodeIds, nodeBounds, selectionDocument],
-  );
+  const nodeBounds = React.useMemo(() => {
+    if (workRef.current) workRef.current.nodeScans += 1;
+    return new Map(
+      nodes.map((node) => {
+        const size = getGraphNodeSize(node, layoutOptions);
+        return [node.id, { x: node.x, y: node.y, width: size.width, height: size.height }];
+      }),
+    );
+  }, [layoutOptions, nodes]);
+  const groupBounds = React.useMemo(() => {
+    if (groups.length === 0) {
+      return noGroupBounds;
+    }
+    if (workRef.current) workRef.current.nodeScans += 1;
+    return getGraphEditorGroupBounds(
+      selectionDocument,
+      (node) => {
+        const bounds = nodeBounds.get(node.id);
+        return bounds ?? { x: node.x, y: node.y, ...graphNodeSizeFallback() };
+      },
+      { hiddenNodeIds },
+    );
+  }, [groups.length, hiddenNodeIds, nodeBounds, selectionDocument]);
   const requestedVirtualization = resolveGraphCanvasVirtualization(virtualization);
   const resolvedVirtualization = React.useMemo(
     () => requestedVirtualization,
@@ -339,7 +353,10 @@ export function GraphCanvas({
       ),
     [layoutOptions],
   );
-  const nodeIndex = React.useMemo(() => nodeIndexTracker.sync(nodes), [nodeIndexTracker, nodes]);
+  const nodeIndex = React.useMemo(
+    () => nodeIndexTracker.sync(nodes, workRef.current),
+    [nodeIndexTracker, nodes],
+  );
   const visibleGraphBounds = React.useMemo(
     () =>
       cullingEligible
@@ -366,36 +383,46 @@ export function GraphCanvas({
     }
     return ids;
   }, [connectionDrag, dragState, focusedNodeId, keyboardTargetNodeId, pendingConnection]);
-  const renderPlan = React.useMemo(
-    () =>
-      planGraphCanvasNodeRender({
-        nodes,
-        hiddenNodeIds: hiddenNodeIdSet,
-        index: nodeIndex,
-        visibleBounds: visibleGraphBounds,
-        zoom: currentZoom,
-        virtualization: resolvedVirtualization,
-        pinnedNodeIds,
-      }),
-    [
-      currentZoom,
-      hiddenNodeIdSet,
-      nodeIndex,
+  const renderPlan = React.useMemo(() => {
+    const plan = planGraphCanvasNodeRender({
       nodes,
+      hiddenNodeIds: hiddenNodeIdSet,
+      index: nodeIndex,
+      visibleBounds: visibleGraphBounds,
+      zoom: currentZoom,
+      virtualization: resolvedVirtualization,
       pinnedNodeIds,
-      resolvedVirtualization,
-      visibleGraphBounds,
-    ],
-  );
+      nodeIds: nodeById,
+    });
+    const work = workRef.current;
+    if (work) {
+      work.nodePlans += 1;
+      work.nodeCandidates += plan.stats.nodesConsidered;
+      work.nodesRendered += plan.stats.nodesRendered;
+    }
+    return plan;
+  }, [
+    currentZoom,
+    hiddenNodeIdSet,
+    nodeById,
+    nodeIndex,
+    nodes,
+    pinnedNodeIds,
+    resolvedVirtualization,
+    visibleGraphBounds,
+  ]);
   const renderedNodeIds = renderPlan.renderedNodeIds;
-  const nodeLayerIndex = React.useMemo(
-    () => new Map(nodes.map((node, index) => [node.id, index + 1])),
-    [nodes],
-  );
-  const renderedNodes = React.useMemo(
-    () => (renderedNodeIds ? nodes.filter((node) => renderedNodeIds.has(node.id)) : nodes),
-    [nodes, renderedNodeIds],
-  );
+  const nodeLayerIndex = React.useMemo(() => {
+    if (workRef.current) workRef.current.nodeScans += 1;
+    return new Map(nodes.map((node, index) => [node.id, index + 1]));
+  }, [nodes]);
+  const renderedNodes = React.useMemo(() => {
+    if (!renderedNodeIds) {
+      return nodes;
+    }
+    if (workRef.current) workRef.current.nodeScans += 1;
+    return nodes.filter((node) => renderedNodeIds.has(node.id));
+  }, [nodes, renderedNodeIds]);
   const renderedGroupBounds = React.useMemo(() => {
     const queryBounds = renderPlan.queryBounds;
     return queryBounds
@@ -432,7 +459,7 @@ export function GraphCanvas({
     [cullingEligible, layoutOptions],
   );
   const edgeIndex = React.useMemo(
-    () => edgeIndexTracker?.sync(visibleEdges, nodes) ?? null,
+    () => edgeIndexTracker?.sync(visibleEdges, nodes, workRef.current) ?? null,
     [edgeIndexTracker, nodes, visibleEdges],
   );
   const pinnedEdgeIds = React.useMemo(() => {
@@ -441,48 +468,54 @@ export function GraphCanvas({
     if (connectionDrag && connectionDrag.type !== "new") ids.push(connectionDrag.edge.id);
     return ids;
   }, [connectionDrag, currentSelectedEdgeIds, hoveredEdgeId]);
-  const edgeRenderPlan = React.useMemo(
-    () =>
-      planGraphCanvasEdgeRender({
-        edges: visibleEdges,
-        index: edgeIndex,
-        queryBounds: renderPlan.queryBounds,
-        pinnedEdgeIds,
-      }),
-    [edgeIndex, pinnedEdgeIds, renderPlan.queryBounds, visibleEdges],
-  );
+  const edgeRenderPlan = React.useMemo(() => {
+    const plan = planGraphCanvasEdgeRender({
+      edges: visibleEdges,
+      index: edgeIndex,
+      queryBounds: renderPlan.queryBounds,
+      pinnedEdgeIds,
+      edgeIds: visibleEdgeIds,
+    });
+    const work = workRef.current;
+    if (work) {
+      work.edgePlans += 1;
+      work.edgeCandidates += plan.stats.edgesConsidered;
+    }
+    return plan;
+  }, [edgeIndex, pinnedEdgeIds, renderPlan.queryBounds, visibleEdgeIds, visibleEdges]);
   const renderedEdgeIds = edgeRenderPlan.renderedEdgeIds;
-  const renderedEdges = React.useMemo(
-    () =>
-      renderedEdgeIds ? visibleEdges.filter((edge) => renderedEdgeIds.has(edge.id)) : visibleEdges,
-    [renderedEdgeIds, visibleEdges],
-  );
-  const edgeGeometry = React.useMemo(
-    () =>
-      new Map(
-        renderedEdges.map((edge) => [
-          edge.id,
-          {
-            line: getWorkflowEdgeLine(nodeById, edge, portPoints, layoutOptions),
-            sourcePoint: getWorkflowEdgeEndpointPoint(
-              nodeById,
-              edge,
-              "source",
-              portPoints,
-              layoutOptions,
-            ),
-            targetPoint: getWorkflowEdgeEndpointPoint(
-              nodeById,
-              edge,
-              "target",
-              portPoints,
-              layoutOptions,
-            ),
-          },
-        ]),
-      ),
-    [layoutOptions, nodeById, portPoints, renderedEdges],
-  );
+  const renderedEdges = React.useMemo(() => {
+    if (!renderedEdgeIds) {
+      return visibleEdges;
+    }
+    if (workRef.current) workRef.current.edgeScans += 1;
+    return visibleEdges.filter((edge) => renderedEdgeIds.has(edge.id));
+  }, [renderedEdgeIds, visibleEdges]);
+  const edgeGeometry = React.useMemo(() => {
+    if (workRef.current) workRef.current.edgeGeometry += renderedEdges.length;
+    return new Map(
+      renderedEdges.map((edge) => [
+        edge.id,
+        {
+          line: getWorkflowEdgeLine(nodeById, edge, portPoints, layoutOptions),
+          sourcePoint: getWorkflowEdgeEndpointPoint(
+            nodeById,
+            edge,
+            "source",
+            portPoints,
+            layoutOptions,
+          ),
+          targetPoint: getWorkflowEdgeEndpointPoint(
+            nodeById,
+            edge,
+            "target",
+            portPoints,
+            layoutOptions,
+          ),
+        },
+      ]),
+    );
+  }, [layoutOptions, nodeById, portPoints, renderedEdges]);
   useIsomorphicLayoutEffect(() => {
     if (!cullingEligible) {
       return;
@@ -916,11 +949,20 @@ export function GraphCanvas({
       x: Math.round(dragState.originalX + (pointer.x - dragState.startX) / currentZoom),
       y: Math.round(dragState.originalY + (pointer.y - dragState.startY) / currentZoom),
     };
-    const snapCandidates = queryGraphEditorNodesNearBounds(
+    const work = workRef.current;
+    const snapVisitsBefore = work ? nodeIndex.getStats().candidateVisits : 0;
+    const snapCandidateIds = queryGraphEditorNodesNearBounds(
       nodeIndex,
       getGraphCanvasSnapQueryBounds(draggedNode, rawPosition, layoutOptions),
       { distance: graphCanvasSnapDistance, excludeNodeIds: dragState.nodeIds },
-    ).flatMap((nodeId) => {
+    );
+    if (work) {
+      work.snapQueries += 1;
+      work.snapCandidates += nodeIndex.getStats().candidateVisits - snapVisitsBefore;
+      // Moving the dragged nodes produces the next node array.
+      work.nodeScans += 1;
+    }
+    const snapCandidates = snapCandidateIds.flatMap((nodeId) => {
       const candidate = nodeById.get(nodeId);
       return candidate ? [candidate] : [];
     });
@@ -968,6 +1010,7 @@ export function GraphCanvas({
         const group = groups.find((candidate) => candidate.id === groupId);
         return group?.nodeIds ?? [];
       });
+      if (workRef.current) workRef.current.nodeScans += 1;
       const dragNodeIds = orderedGraphCanvasNodeIds(
         nodes,
         getNodeDragGroupIds?.(node.id) ??
@@ -1013,6 +1056,8 @@ export function GraphCanvas({
       width: marqueeState.pointerPoint.x - marqueeState.startPoint.x,
       height: marqueeState.pointerPoint.y - marqueeState.startPoint.y,
     });
+    const work = workRef.current;
+    const marqueeVisitsBefore = work ? nodeIndex.getStats().candidateVisits : 0;
     const nextSelection = getGraphEditorSelectionFromSpatialIndex(
       selectionDocument,
       bounds,
@@ -1032,6 +1077,12 @@ export function GraphCanvas({
         }),
       },
     );
+    if (work) {
+      work.marqueeQueries += 1;
+      work.marqueeCandidates += nodeIndex.getStats().candidateVisits - marqueeVisitsBefore;
+      // Edge selectables are tested directly, one pass over the visible edges.
+      work.edgeScans += 1;
+    }
     commitSelectionState(nextSelection);
     setMarqueeState(null);
   }, [
@@ -1269,6 +1320,7 @@ export function GraphCanvas({
       hiddenNodeIdSet,
       nodeIndex,
       nodeById,
+      workRef.current,
     );
     if (!nextNode) {
       return false;
@@ -1433,7 +1485,7 @@ export function GraphCanvas({
       return;
     }
 
-    const measuredPortPoints = measureGraphCanvasPortPoints(viewport, currentZoom);
+    const measuredPortPoints = measureGraphCanvasPortPoints(viewport, currentZoom, workRef.current);
 
     if (Object.keys(measuredPortPoints).length === 0) {
       setPortPoints((currentPortPoints) =>

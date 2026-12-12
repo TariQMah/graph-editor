@@ -1,0 +1,83 @@
+{
+  "nodes": 2000,
+  "edges": 5000,
+  "scenarios": {
+    "mount": {
+      "nodePlans": 2,
+      "nodeCandidates": 45,
+      "nodesRendered": 24,
+      "edgePlans": 2,
+      "edgeCandidates": 144,
+      "edgeGeometry": 72,
+      "nodeIndexBuilds": 1,
+      "edgeIndexBuilds": 1,
+      "nodeScans": 5,
+      "edgeScans": 3
+    },
+    "idle": {},
+    "pan": {
+      "nodePlans": 9,
+      "nodeCandidates": 230,
+      "nodesRendered": 117,
+      "edgePlans": 9,
+      "edgeCandidates": 714,
+      "edgeGeometry": 378,
+      "nodeScans": 9,
+      "edgeScans": 9
+    },
+    "zoom": {
+      "nodePlans": 5,
+      "nodeCandidates": 130,
+      "nodesRendered": 84,
+      "edgePlans": 5,
+      "edgeCandidates": 402,
+      "edgeGeometry": 237,
+      "nodeScans": 5,
+      "edgeScans": 5
+    },
+    "navigate": {
+      "nodePlans": 6,
+      "nodeCandidates": 150,
+      "nodesRendered": 72,
+      "edgePlans": 6,
+      "edgeCandidates": 468,
+      "edgeGeometry": 216,
+      "navigationQueries": 4,
+      "navigationCandidates": 22,
+      "nodeScans": 7,
+      "edgeScans": 6
+    },
+    "drag": {
+      "nodePlans": 8,
+      "nodeCandidates": 200,
+      "nodesRendered": 96,
+      "edgePlans": 8,
+      "edgeCandidates": 624,
+      "edgeGeometry": 288,
+      "nodeIndexUpdates": 6,
+      "edgeIndexUpdates": 6,
+      "snapQueries": 6,
+      "snapCandidates": 36,
+      "nodeScans": 45,
+      "edgeScans": 8
+    },
+    "marquee": {
+      "edgePlans": 1,
+      "edgeCandidates": 78,
+      "edgeGeometry": 36,
+      "marqueeQueries": 1,
+      "marqueeCandidates": 12,
+      "edgeScans": 2
+    },
+    "stress": {
+      "nodePlans": 3,
+      "nodeCandidates": 2420,
+      "nodesRendered": 2360,
+      "edgePlans": 3,
+      "edgeCandidates": 6179,
+      "edgeGeometry": 6026,
+      "nodeScans": 3,
+      "edgeScans": 3
+    }
+  }
+}

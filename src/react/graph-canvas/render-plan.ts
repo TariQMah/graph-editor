@@ -5,6 +5,7 @@ import {
   type GraphEditorSpatialIndex,
 } from "../../core";
 import type { GraphCanvasEdge, GraphCanvasNodeData } from "./index-core";
+import type { GraphCanvasWorkCounters } from "./work-counters";
 
 /** Node count above which automatic virtualization starts culling off-screen nodes. */
 export const graphCanvasVirtualizationDefaultThreshold = 500;
@@ -108,6 +109,11 @@ export type GraphCanvasRenderPlanInput = {
   virtualization: GraphCanvasResolvedVirtualization;
   /** Nodes that must render regardless of the viewport (focus, drag, connection, keyboard). */
   pinnedNodeIds: Iterable<string>;
+  /**
+   * Optional lookup of the ids in `nodes` (a `Set`, or a `Map` by id). When given, pinned ids are
+   * resolved without a pass over `nodes`.
+   */
+  nodeIds?: { has(id: string): boolean };
 };
 
 export function shouldGraphCanvasCullNodes(
@@ -129,6 +135,7 @@ export function planGraphCanvasNodeRender({
   zoom,
   virtualization,
   pinnedNodeIds,
+  nodeIds,
 }: GraphCanvasRenderPlanInput): GraphCanvasRenderPlan {
   const totalNodes = countVisibleNodes(nodes, hiddenNodeIds);
   if (!shouldGraphCanvasCullNodes(nodes.length, virtualization) || !index || !visibleBounds) {
@@ -157,14 +164,22 @@ export function planGraphCanvasNodeRender({
   }
   const nodesConsidered = index.getStats().candidateVisits - before;
   let pinnedOutsideViewport = 0;
-  const knownNodeIds = new Set<string>();
-  for (const pinnedId of pinnedNodeIds) {
-    knownNodeIds.add(pinnedId);
-  }
-  for (const node of nodes) {
-    if (knownNodeIds.has(node.id) && !hiddenNodeIds.has(node.id) && !rendered.has(node.id)) {
-      rendered.add(node.id);
-      pinnedOutsideViewport += 1;
+  const pinned = new Set(pinnedNodeIds);
+  if (pinned.size > 0) {
+    const pin = (nodeId: string) => {
+      if (!hiddenNodeIds.has(nodeId) && !rendered.has(nodeId)) {
+        rendered.add(nodeId);
+        pinnedOutsideViewport += 1;
+      }
+    };
+    if (nodeIds) {
+      for (const nodeId of pinned) {
+        if (nodeIds.has(nodeId)) pin(nodeId);
+      }
+    } else {
+      for (const node of nodes) {
+        if (pinned.has(node.id)) pin(node.id);
+      }
     }
   }
 
@@ -200,20 +215,34 @@ export function createGraphCanvasNodeIndexTracker(
   let indexedNodes: readonly GraphCanvasNodeData[] | null = null;
 
   return {
-    sync(nodes: readonly GraphCanvasNodeData[]) {
+    /** Syncs the index with `nodes`; `work` counts builds, updates, reuses, and node scans. */
+    sync(nodes: readonly GraphCanvasNodeData[], work?: GraphCanvasWorkCounters) {
       const document = { nodes: nodes as GraphCanvasNodeData[], edges: [] };
       if (!index || !indexedNodes) {
         index = createGraphEditorSpatialIndex(document, { getNodeBounds, hiddenNodeIds });
-      } else if (indexedNodes !== nodes) {
+        if (work) work.nodeIndexBuilds += 1;
+      } else if (indexedNodes === nodes) {
+        if (work) work.nodeIndexReuses += 1;
+      } else {
         const previous = indexedNodes;
-        const changed =
-          previous.length === nodes.length
-            ? nodes.flatMap((node, order) => (previous[order] === node ? [] : [node.id]))
-            : null;
+        let changed: string[] | null = null;
+        if (previous.length === nodes.length) {
+          if (work) work.nodeScans += 1;
+          changed = nodes.flatMap((node, order) => (previous[order] === node ? [] : [node.id]));
+        }
         if (changed === null) {
           index.rebuild(document);
+          if (work) work.nodeIndexBuilds += 1;
         } else if (changed.length > 0) {
+          const rebuildsBefore = index.getStats().rebuilds;
           index.updateNodes(document, changed);
+          if (work) {
+            // updateNodes falls back to a rebuild when ids were reordered.
+            if (index.getStats().rebuilds > rebuildsBefore) work.nodeIndexBuilds += 1;
+            else work.nodeIndexUpdates += 1;
+          }
+        } else if (work) {
+          work.nodeIndexReuses += 1;
         }
       }
       indexedNodes = nodes;
@@ -271,6 +300,11 @@ export type GraphCanvasEdgeRenderPlanInput = {
   queryBounds: GraphEditorBounds | null;
   /** Edges that must render regardless of the viewport (selected, hovered, rewired). */
   pinnedEdgeIds: Iterable<string>;
+  /**
+   * Optional lookup of the ids in `edges` (a `Set`, or a `Map` by id). When given, pinned ids are
+   * resolved without a pass over `edges`.
+   */
+  edgeIds?: { has(id: string): boolean };
 };
 
 /**
@@ -284,6 +318,7 @@ export function planGraphCanvasEdgeRender({
   index,
   queryBounds,
   pinnedEdgeIds,
+  edgeIds,
 }: GraphCanvasEdgeRenderPlanInput): GraphCanvasEdgeRenderPlan {
   const totalEdges = edges.length;
   if (!index || !queryBounds) {
@@ -304,10 +339,19 @@ export function planGraphCanvasEdgeRender({
   const pinned = new Set(pinnedEdgeIds);
   let pinnedOutsideViewport = 0;
   if (pinned.size > 0) {
-    for (const edge of edges) {
-      if (pinned.has(edge.id) && !rendered.has(edge.id)) {
-        rendered.add(edge.id);
+    const pin = (edgeId: string) => {
+      if (!rendered.has(edgeId)) {
+        rendered.add(edgeId);
         pinnedOutsideViewport += 1;
+      }
+    };
+    if (edgeIds) {
+      for (const edgeId of pinned) {
+        if (edgeIds.has(edgeId)) pin(edgeId);
+      }
+    } else {
+      for (const edge of edges) {
+        if (pinned.has(edge.id)) pin(edge.id);
       }
     }
   }
@@ -357,19 +401,29 @@ export function createGraphCanvasEdgeIndexTracker(
   }
 
   return {
-    sync(edges: readonly GraphCanvasEdge[], nodes: readonly GraphCanvasNodeData[]) {
+    /** Syncs the index; `work` counts builds, updates, reuses, and node scans. */
+    sync(
+      edges: readonly GraphCanvasEdge[],
+      nodes: readonly GraphCanvasNodeData[],
+      work?: GraphCanvasWorkCounters,
+    ) {
       if (!index) {
         index = createGraphEditorSpatialIndex(asDocument(edges), options);
         indexIncidence(edges);
+        if (work) work.edgeIndexBuilds += 1;
       } else if (indexedEdges !== edges) {
         index.rebuild(asDocument(edges));
         indexIncidence(edges);
-      } else if (indexedNodes !== nodes) {
+        if (work) work.edgeIndexBuilds += 1;
+      } else if (indexedNodes === nodes) {
+        if (work) work.edgeIndexReuses += 1;
+      } else {
         const previous = indexedNodes!;
         let changedEdgeIds: Set<string> | null = new Set();
         if (previous.length !== nodes.length) {
           changedEdgeIds = null;
         } else {
+          if (work) work.nodeScans += 1;
           for (let order = 0; order < nodes.length; order += 1) {
             const node = nodes[order]!;
             if (previous[order] === node) {
@@ -386,8 +440,12 @@ export function createGraphCanvasEdgeIndexTracker(
         }
         if (changedEdgeIds === null) {
           index.rebuild(asDocument(edges));
+          if (work) work.edgeIndexBuilds += 1;
         } else if (changedEdgeIds.size > 0) {
           index.updateNodes(asDocument(edges), [...changedEdgeIds]);
+          if (work) work.edgeIndexUpdates += 1;
+        } else if (work) {
+          work.edgeIndexReuses += 1;
         }
       }
       indexedEdges = edges;

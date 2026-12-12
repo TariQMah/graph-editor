@@ -15,11 +15,13 @@ import {
 import {
   GraphCanvas,
   GraphWorkbench,
+  createGraphCanvasWorkCounters,
   createGraphEditorRuntime,
   normalizeGraphEditorDocument,
   validateGraphEditorDocument,
   type GraphCanvasEdge,
   type GraphCanvasNodeData,
+  type GraphCanvasWorkCounters,
   type GraphEditorRuntimeState,
   type GraphWorkbenchInspectorSchema,
 } from "@moritzbrantner/graph-editor";
@@ -37,6 +39,7 @@ import {
   type RelationshipMapNode,
   type RelationshipMapTone,
 } from "./diagram-examples";
+import { createLargeGraphEdges, createLargeGraphNodes } from "./large-graph-fixtures";
 import {
   cloneWorkbenchExampleDocument,
   defaultWorkbenchExample,
@@ -333,35 +336,33 @@ function CanvasConnectionValidationFixture() {
   );
 }
 
-/** A 5,000-node grid (chain-connected) for viewport culling checks; `?virtualization=off` renders all. */
+/**
+ * A grid (5,000 nodes, chain-connected by default) for viewport culling and work-counter checks.
+ * `?nodes=`, `?edges=`, `?zoom=`, `?x=`/`?y=`, `?measurePorts=dom`, and `?virtualization=off`
+ * select a scenario; the canvas's deterministic work counters are on
+ * `window.graphCanvasWorkCounters`.
+ */
 function LargeGraphFixture() {
   const params = new URLSearchParams(window.location.search);
   const count = Number(params.get("nodes") ?? 5000);
+  const edgeCount = params.has("edges") ? Number(params.get("edges")) : undefined;
   const virtualization = params.get("virtualization") === "off" ? false : undefined;
+  const measurePorts = params.get("measurePorts") === "dom" ? "dom" : undefined;
+  // Idempotent, because StrictMode runs state initializers twice.
+  const [workCounters] = React.useState(
+    () => (window.graphCanvasWorkCounters ??= createGraphCanvasWorkCounters()),
+  );
   const [nodes, setNodes] = React.useState<GraphCanvasNodeData[]>(() =>
-    Array.from({ length: count }, (_, index) => ({
-      id: `n${index}`,
-      label: `Node ${index}`,
-      x: (index % 100) * 480,
-      y: Math.floor(index / 100) * 360,
-      inputs: [{ id: "in", label: "In", type: "event" }],
-      outputs: [{ id: "out", label: "Out", type: "event" }],
-    })),
+    createLargeGraphNodes(count),
   );
   const omittedEdgeId = params.get("omitEdge");
   const [edges, setEdges] = React.useState<GraphCanvasEdge[]>(() =>
-    Array.from({ length: Math.max(count - 1, 0) }, (_, index) => ({
-      id: `e${index}`,
-      sourceNodeId: `n${index}`,
-      sourcePortId: "out",
-      targetNodeId: `n${index + 1}`,
-      targetPortId: "in",
-    })).filter((edge) => edge.id !== omittedEdgeId),
+    createLargeGraphEdges(count, edgeCount).filter((edge) => edge.id !== omittedEdgeId),
   );
   const [viewport, setViewport] = React.useState({
     x: Number(params.get("x") ?? 0),
     y: Number(params.get("y") ?? 0),
-    zoom: 1,
+    zoom: Number(params.get("zoom") ?? 1),
   });
   const [selectedNodeIds, setSelectedNodeIds] = React.useState<string[]>([]);
   const [selectedEdgeIds, setSelectedEdgeIds] = React.useState<string[]>(() => {
@@ -371,7 +372,11 @@ function LargeGraphFixture() {
 
   return (
     <main className="min-h-screen bg-background p-4 text-foreground">
-      <output aria-label="Large graph state" className="mb-3 block text-sm font-medium">
+      <output
+        aria-label="Large graph state"
+        className="mb-3 block text-sm font-medium"
+        data-edge-count={edges.length}
+      >
         {JSON.stringify({
           selected: selectedNodeIds.length,
           selectedEdges: selectedEdgeIds,
@@ -397,9 +402,18 @@ function LargeGraphFixture() {
         minZoom={0.1}
         surfaceHeight="40rem"
         virtualization={virtualization}
+        measurePorts={measurePorts}
+        workCounters={workCounters}
       />
     </main>
   );
+}
+
+declare global {
+  interface Window {
+    /** Work counters of the large-graph fixture's canvas, read by browser ratchets. */
+    graphCanvasWorkCounters?: GraphCanvasWorkCounters;
+  }
 }
 
 /** A node whose body hosts a domain control through the supported `renderNodeBody` seam. */

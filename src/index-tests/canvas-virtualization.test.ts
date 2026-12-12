@@ -6,6 +6,8 @@ import {
   GraphCanvas,
   createGraphEditorSpatialIndex,
   getGraphCanvasVisibleGraphBounds,
+  getGraphNodeSize,
+  layoutGraphEditorDocument,
   planGraphCanvasNodeRender,
   resolveGraphCanvasVirtualization,
   type GraphCanvasNodeData,
@@ -242,5 +244,63 @@ describe("GraphCanvas node culling", () => {
       fireEvent.keyDown(canvas, { key: "ArrowDown" });
     });
     expect(selections).toEqual([["n2"], ["n100"]]);
+  });
+
+  test("group frames render only when they intersect the culling bounds", () => {
+    const fixture = renderCanvas({
+      nodes: gridNodes(600),
+      groups: [
+        { id: "near", label: "Near", nodeIds: ["n0", "n1"] },
+        { id: "far", label: "Far", nodeIds: ["n90", "n91"] },
+        // Spans the row, so its frame crosses the viewport although n99 is culled.
+        { id: "spanning", label: "Spanning", nodeIds: ["n0", "n99"] },
+      ],
+    });
+    const groupIds = [
+      ...fixture.container.querySelectorAll<HTMLElement>('[data-slot="workflow-builder-group"]'),
+    ].map((element) => element.dataset.groupId);
+    expect(groupIds).toEqual(["near", "spanning"]);
+    expect(renderedNodeIds(fixture.container)).not.toContain("n99");
+  });
+
+  test("auto layout re-plans culling from the laid-out positions", () => {
+    const nodes = gridNodes(600);
+    const edges = nodes.slice(1).map((node, index) => ({
+      id: `e${index}`,
+      sourceNodeId: `n${index}`,
+      sourcePortId: "out",
+      targetNodeId: node.id,
+      targetPortId: "in",
+    }));
+    const fixture = renderCanvas({ nodes, edges });
+    const before = renderedNodeIds(fixture.container);
+
+    const laidOut = layoutGraphEditorDocument({ nodes, edges }).document
+      .nodes as GraphCanvasNodeData[];
+    fixture.rerender(
+      React.createElement(GraphCanvas, {
+        nodes: laidOut,
+        edges,
+        showToolbar: false,
+        showMiniMap: false,
+        viewport: { x: 0, y: 0, zoom: 1 },
+        measurePorts: "deterministic",
+      }),
+    );
+    // Culling bounds: the 1200x800 surface plus 400px overscan on every side.
+    const expected = laidOut
+      .filter((node) => {
+        const size = getGraphNodeSize(node);
+        return (
+          node.x <= 1600 &&
+          node.x + size.width >= -400 &&
+          node.y <= 1200 &&
+          node.y + size.height >= -400
+        );
+      })
+      .map((node) => node.id);
+    const after = renderedNodeIds(fixture.container);
+    expect(after).toEqual(expected);
+    expect(after).not.toEqual(before);
   });
 });

@@ -28,6 +28,7 @@ import {
   type GraphNodeMenuItem,
 } from "../nodes";
 import type { GraphCanvasVirtualization } from "./render-plan";
+import type { GraphCanvasWorkCounters } from "./work-counters";
 
 type GraphCanvasPort<TypeScriptType = unknown> = WorkflowCanvasNodePort<TypeScriptType>;
 
@@ -153,6 +154,12 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
    * nodes always render. `false` always renders every node.
    */
   virtualization?: GraphCanvasVirtualization;
+  /**
+   * Diagnostics: a counter object (`createGraphCanvasWorkCounters()`) that the canvas increments
+   * with deterministic work counts (plans, candidates, index maintenance, DOM port measurements,
+   * whole-document passes) while it renders and handles interactions. Never affects behavior.
+   */
+  workCounters?: GraphCanvasWorkCounters;
   /**
    * Domain content rendered inside expanded nodes between the header and the ports. GraphCanvas
    * keeps owning selection, dragging, connections and geometry; the body never starts a drag.
@@ -577,10 +584,16 @@ function getNextGraphCanvasNodeSelection(
   direction: GraphCanvasKeyboardDirection,
   layoutOptions: GraphNodeLayoutOptions,
   hiddenNodeIdSet: ReadonlySet<string>,
-  index?: Pick<GraphEditorSpatialIndex, "query" | "getNodeBounds" | "getIndexedBounds"> | null,
+  index?: Pick<
+    GraphEditorSpatialIndex,
+    "query" | "getNodeBounds" | "getIndexedBounds" | "getStats"
+  > | null,
   nodeById?: ReadonlyMap<string, GraphCanvasNodeData>,
+  work?: GraphCanvasWorkCounters,
 ): GraphCanvasNodeData | null {
+  if (work) work.navigationQueries += 1;
   if (!index) {
+    if (work) work.nodeScans += 1;
     return getNextGraphCanvasNodeSelectionByScan(
       nodes,
       currentNodeId,
@@ -593,11 +606,14 @@ function getNextGraphCanvasNodeSelection(
   const currentNode =
     currentNodeId && !hiddenNodeIdSet.has(currentNodeId) ? lookup.get(currentNodeId) : undefined;
   if (!currentNode) {
+    if (work) work.nodeScans += 1;
     return getFirstGraphCanvasNode(nodes, hiddenNodeIdSet);
   }
+  const visitsBefore = work ? index.getStats().candidateVisits : 0;
   const nextNodeId = findGraphEditorNodeInDirection(index, currentNode.id, direction, {
     excludeNodeIds: hiddenNodeIdSet,
   });
+  if (work) work.navigationCandidates += index.getStats().candidateVisits - visitsBefore;
   return nextNodeId ? (lookup.get(nextNodeId) ?? null) : null;
 }
 
@@ -858,7 +874,9 @@ function getWorkflowPointDistance(firstPoint: GraphCanvasPoint, secondPoint: Gra
 function measureGraphCanvasPortPoints(
   viewport: HTMLElement,
   zoom: number,
+  work?: GraphCanvasWorkCounters,
 ): GraphCanvasPortPointMap {
+  if (work) work.portMeasurementPasses += 1;
   const viewportRect = viewport.getBoundingClientRect();
 
   if (viewportRect.width === 0 || viewportRect.height === 0 || zoom <= 0) {
@@ -869,6 +887,7 @@ function measureGraphCanvasPortPoints(
   const portElements = viewport.querySelectorAll<HTMLElement>(
     "[data-slot='workflow-node-port'][data-port-id]",
   );
+  if (work) work.portMeasurements += portElements.length;
 
   portElements.forEach((portElement) => {
     const nodeElement = portElement.closest<HTMLElement>("[data-slot='workflow-builder-node']");
