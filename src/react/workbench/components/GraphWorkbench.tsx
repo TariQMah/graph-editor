@@ -169,6 +169,10 @@ export function GraphWorkbench<
         : configuredController,
     [configuredController, overlay],
   );
+  // Default regions read the latest controller through stable live views, so a viewport or drag
+  // frame that leaves their inputs unchanged does not rerender the palette or inspector.
+  const liveController = useLiveGraphWorkbenchController(configuredController);
+  const livePaletteController = useLiveGraphWorkbenchController(paletteController);
   const hotkeyCommands = React.useMemo(
     () =>
       createGraphWorkbenchHotkeyCommands(configuredController.commands).map((command) => ({
@@ -237,7 +241,12 @@ export function GraphWorkbench<
               {renderPalette ? (
                 renderPalette(paletteController)
               ) : (
-                <GraphWorkbenchPalette controller={paletteController} />
+                <GraphWorkbenchPaletteRegion
+                  controller={livePaletteController}
+                  groups={paletteController.palette.groups}
+                  searchValue={paletteController.palette.searchValue}
+                  readOnly={paletteController.readOnly}
+                />
               )}
             </EditorPaneContent>
           </EditorPane>
@@ -290,9 +299,16 @@ export function GraphWorkbench<
               {renderInspector ? (
                 renderInspector(configuredController)
               ) : (
-                <GraphWorkbenchInspector
-                  controller={configuredController}
+                <GraphWorkbenchInspectorRegion
+                  controller={liveController}
                   inspectorSchema={inspectorSchema}
+                  selectedNode={configuredController.selectedNode}
+                  selectedEdge={configuredController.selectedEdge}
+                  selectedGroup={configuredController.selectedGroup}
+                  readOnly={configuredController.readOnly}
+                  diagnosticsKey={getGraphWorkbenchDiagnosticsKey(
+                    configuredController.selectedDiagnostics,
+                  )}
                 />
               )}
             </div>
@@ -301,4 +317,59 @@ export function GraphWorkbench<
       </GraphWorkbenchPaneIdsContext.Provider>
     </div>
   );
+}
+
+/**
+ * A stable view that always reads the latest controller. Memoized regions receive it so they
+ * rerender only when the inputs they display change, while their handlers still act on the
+ * current document and actions.
+ */
+function useLiveGraphWorkbenchController<TController extends object>(
+  controller: TController,
+): TController {
+  const latestRef = React.useRef(controller);
+  latestRef.current = controller;
+  const [live] = React.useState(
+    () =>
+      new Proxy({} as TController, {
+        get: (_target, key) => Reflect.get(latestRef.current, key),
+      }),
+  );
+  return live;
+}
+
+type GraphWorkbenchAnyController = GraphWorkbenchController<any, any, any>;
+
+/** Palette region; the extra props are the only inputs that rerender it. */
+const GraphWorkbenchPaletteRegion = React.memo(function GraphWorkbenchPaletteRegion({
+  controller,
+}: {
+  controller: GraphWorkbenchAnyController;
+  groups: GraphWorkbenchAnyController["palette"]["groups"];
+  searchValue: string;
+  readOnly: boolean;
+}) {
+  return <GraphWorkbenchPalette controller={controller} />;
+});
+
+/** Inspector region; the extra props are the only inputs that rerender it. */
+const GraphWorkbenchInspectorRegion = React.memo(function GraphWorkbenchInspectorRegion({
+  controller,
+  inspectorSchema,
+}: {
+  controller: GraphWorkbenchAnyController;
+  inspectorSchema: GraphWorkbenchProps<any, any, any>["inspectorSchema"];
+  selectedNode: GraphWorkbenchAnyController["selectedNode"];
+  selectedEdge: GraphWorkbenchAnyController["selectedEdge"];
+  selectedGroup: GraphWorkbenchAnyController["selectedGroup"];
+  readOnly: boolean;
+  diagnosticsKey: string;
+}) {
+  return <GraphWorkbenchInspector controller={controller} inspectorSchema={inspectorSchema} />;
+});
+
+function getGraphWorkbenchDiagnosticsKey(
+  diagnostics: GraphWorkbenchAnyController["selectedDiagnostics"],
+) {
+  return diagnostics.map((diagnostic) => diagnostic.message).join("\n");
 }
