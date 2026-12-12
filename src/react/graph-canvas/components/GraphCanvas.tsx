@@ -18,7 +18,6 @@ import {
   type GraphEditorSelectionState,
 } from "../../../core";
 import {
-  clampWorkflowValue,
   getGraphCanvasConnectionValidity,
   getGraphCanvasEdgeStatusColor,
   getGraphCanvasKeyboardDirection,
@@ -30,10 +29,8 @@ import {
   getNextGraphCanvasNodeSelection,
   graphCanvasSnapDistance,
   getWorkflowBounds,
-  getWorkflowConnectionDragLine,
   getWorkflowEdgeEndpointPoint,
   getWorkflowEdgeLine,
-  getWorkflowPointDistance,
   getWorkflowPointer,
   graphCanvasPortPointMapsAreEqual,
   graphNodeSizeFallback,
@@ -43,7 +40,6 @@ import {
   measureGraphCanvasPortPoints,
   nudgeGraphCanvasNodes,
   orderedGraphCanvasNodeIds,
-  type DragState,
   type GraphCanvasConnection,
   type GraphCanvasConnectionDrag,
   type GraphCanvasDisconnectReason,
@@ -56,10 +52,7 @@ import {
   type GraphCanvasPortPointMap,
   type GraphCanvasProps,
   type GraphCanvasSelection,
-  type GraphCanvasViewport,
   type MarqueeState,
-  type PanState,
-  type PendingConnection,
 } from "../index-core";
 import { getGraphNodeSize } from "../../nodes";
 import {
@@ -73,12 +66,24 @@ import {
   resolveGraphCanvasVirtualization,
   shouldGraphCanvasCullNodes,
 } from "../render-plan";
+import {
+  createGraphCanvasInteractionController,
+  getGraphCanvasConnectionDragStructure,
+  getGraphCanvasInteractionPinnedEdgeIds,
+  getGraphCanvasInteractionPinnedNodeIds,
+  graphCanvasConnectionDragStructuresEqual,
+} from "../interaction-controller";
 import { GraphCanvasEdgeHandle } from "./GraphCanvasEdgeHandle";
+import {
+  GraphCanvasConnectionPreview,
+  GraphCanvasMarqueeOverlay,
+  GraphCanvasViewportLayer,
+  useGraphCanvasInteractionSelector,
+} from "./GraphCanvasInteractionLayers";
 import { GraphCanvasMiniMap } from "./GraphCanvasMiniMap";
 import { GraphCanvasNode } from "./GraphCanvasNode";
 import { GraphCanvasToolbar } from "./GraphCanvasToolbar";
 
-const graphCanvasConnectionDragThreshold = 4;
 const noGroupBounds: ReturnType<typeof getGraphEditorGroupBounds> = [];
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
@@ -158,20 +163,16 @@ export function GraphCanvas({
   className,
   ...props
 }: GraphCanvasProps & GraphCanvasKeyboardCancelProps) {
-  const [internalZoom, setInternalZoom] = React.useState(defaultZoom);
-  const [internalViewport, setInternalViewport] = React.useState<GraphCanvasViewport>(
-    defaultViewport ?? { x: 0, y: 0, zoom: defaultZoom },
+  // Fast interaction state (viewport, selection, drags, connections, surface gestures, pins) lives
+  // in one headless controller. This component subscribes only to the domains it renders; the
+  // viewport transform, marquee, and connection preview subscribe on their own.
+  const [interaction] = React.useState(() =>
+    createGraphCanvasInteractionController({
+      defaultViewport,
+      defaultZoom,
+      defaultSelection: clearGraphEditorSelection(),
+    }),
   );
-  const [internalSelection, setInternalSelection] =
-    React.useState<GraphEditorSelectionState>(clearGraphEditorSelection);
-  const [pendingConnection, setPendingConnection] = React.useState<PendingConnection | null>(null);
-  const [connectionDrag, setConnectionDrag] = React.useState<GraphCanvasConnectionDrag | null>(
-    null,
-  );
-  const [hoveredEdgeId, setHoveredEdgeId] = React.useState<string | null>(null);
-  const [dragState, setDragState] = React.useState<DragState>(null);
-  const [marqueeState, setMarqueeState] = React.useState<MarqueeState>(null);
-  const [panState, setPanState] = React.useState<PanState>(null);
   const [portPoints, setPortPoints] = React.useState<GraphCanvasPortPointMap>({});
   // Before the surface is measured, the window size bounds the first render so a large document
   // never mounts every node just to cull them in the next commit.
@@ -181,21 +182,12 @@ export function GraphCanvas({
     width: typeof window === "undefined" ? 0 : window.innerWidth,
     height: typeof window === "undefined" ? 0 : window.innerHeight,
   }));
-  const [focusedNodeId, setFocusedNodeId] = React.useState<string | null>(null);
-  const [keyboardTargetNodeId, setKeyboardTargetNodeId] = React.useState<string | null>(null);
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const surfaceRef = React.useRef<HTMLDivElement>(null);
   const suppressNextPortClickRef = React.useRef(false);
-  const pendingDragNodesRef = React.useRef<GraphCanvasNodeData[] | null>(null);
-  const dragFrameRef = React.useRef<number | null>(null);
   // Diagnostics sink; read through a ref so passing one never re-runs memos.
   const workRef = React.useRef(workCounters);
   workRef.current = workCounters;
-  const currentViewport = viewport ?? {
-    ...internalViewport,
-    zoom: zoom ?? internalViewport.zoom ?? internalZoom,
-  };
-  const currentZoom = currentViewport.zoom;
   const selectionDocument = React.useMemo(() => ({ nodes, edges, groups }), [edges, groups, nodes]);
   const externalSelectionProvided =
     selectedNodeIds !== undefined ||
@@ -204,7 +196,7 @@ export function GraphCanvas({
     selectedNodeId !== undefined ||
     selectedEdgeId !== undefined ||
     selectedGroupId !== undefined;
-  const currentSelection = React.useMemo(
+  const controlledSelection = React.useMemo<GraphEditorSelectionState | undefined>(
     () =>
       externalSelectionProvided
         ? {
@@ -241,10 +233,9 @@ export function GraphCanvas({
                       } as const)
                     : undefined,
           }
-        : internalSelection,
+        : undefined,
     [
       externalSelectionProvided,
-      internalSelection,
       selectedEdgeId,
       selectedEdgeIds,
       selectedGroupId,
@@ -252,6 +243,53 @@ export function GraphCanvas({
       selectedNodeId,
       selectedNodeIds,
     ],
+  );
+  // Latest props for event-time reads. Assigning options never notifies subscribers.
+  interaction.setOptions({
+    viewport,
+    zoom,
+    minZoom,
+    maxZoom,
+    onViewportChange,
+    onZoomChange,
+    selection: controlledSelection,
+    normalizeSelection: (selection) => normalizeGraphEditorSelection(selectionDocument, selection),
+    onSelectionCommit: (selection) => {
+      onSelectionStateChange?.(selection);
+      onSelectionChange?.(getCanvasSelection(selection));
+    },
+    onNodesChange,
+    onNodesChangeEnd,
+  });
+  const currentSelection = useGraphCanvasInteractionSelector(interaction, "selection", (current) =>
+    current.getSelection(),
+  );
+  const currentZoom = useGraphCanvasInteractionSelector(
+    interaction,
+    "viewport",
+    (current) => current.getViewport().zoom,
+  );
+  const dragState = useGraphCanvasInteractionSelector(
+    interaction,
+    "nodeDrag",
+    (current) => current.getState().nodeDrag,
+  );
+  const { focusedNodeId, keyboardTargetNodeId, hoveredEdgeId } = useGraphCanvasInteractionSelector(
+    interaction,
+    "pins",
+    (current) => current.getState().pins,
+  );
+  const pendingConnection = useGraphCanvasInteractionSelector(
+    interaction,
+    "connection",
+    (current) => current.getState().connection.pending,
+  );
+  // Only the structural part of a connection drag; the pointer position redraws the preview alone.
+  const connectionDrag = useGraphCanvasInteractionSelector(
+    interaction,
+    "connection",
+    (current) => getGraphCanvasConnectionDragStructure(current.getState().connection.drag),
+    graphCanvasConnectionDragStructuresEqual,
   );
   const currentSelectedNodeIds = currentSelection.nodeIds;
   const currentSelectedEdgeIds = currentSelection.edgeIds;
@@ -357,32 +395,28 @@ export function GraphCanvas({
     () => nodeIndexTracker.sync(nodes, workRef.current),
     [nodeIndexTracker, nodes],
   );
+  // Panning only rerenders the canvas when culling depends on the viewport position.
+  const cullingViewport = useGraphCanvasInteractionSelector(interaction, "viewport", (current) =>
+    cullingEligible ? current.getViewport() : null,
+  );
   const visibleGraphBounds = React.useMemo(
     () =>
-      cullingEligible
-        ? getGraphCanvasVisibleGraphBounds({
-            viewport: { x: currentViewport.x, y: currentViewport.y, zoom: currentZoom },
-            ...surfaceArea,
-          })
+      cullingViewport
+        ? getGraphCanvasVisibleGraphBounds({ viewport: cullingViewport, ...surfaceArea })
         : null,
-    [cullingEligible, currentViewport.x, currentViewport.y, currentZoom, surfaceArea],
+    [cullingViewport, surfaceArea],
   );
-  const pinnedNodeIds = React.useMemo(() => {
-    const ids: string[] = [];
-    if (focusedNodeId) ids.push(focusedNodeId);
-    if (keyboardTargetNodeId) ids.push(keyboardTargetNodeId);
-    if (dragState) ids.push(...dragState.nodeIds);
-    if (pendingConnection) ids.push(pendingConnection.sourceNodeId);
-    if (connectionDrag) {
-      if (connectionDrag.type === "new") {
-        ids.push(connectionDrag.sourceNodeId);
-      } else {
-        ids.push(connectionDrag.edge.sourceNodeId, connectionDrag.edge.targetNodeId);
-      }
-      if (connectionDrag.targetNodeId) ids.push(connectionDrag.targetNodeId);
-    }
-    return ids;
-  }, [connectionDrag, dragState, focusedNodeId, keyboardTargetNodeId, pendingConnection]);
+  const pinnedNodeIds = React.useMemo(
+    () =>
+      getGraphCanvasInteractionPinnedNodeIds({
+        nodeDrag: dragState,
+        focusedNodeId,
+        keyboardTargetNodeId,
+        pending: pendingConnection,
+        drag: connectionDrag,
+      }),
+    [connectionDrag, dragState, focusedNodeId, keyboardTargetNodeId, pendingConnection],
+  );
   const renderPlan = React.useMemo(() => {
     const plan = planGraphCanvasNodeRender({
       nodes,
@@ -462,12 +496,11 @@ export function GraphCanvas({
     () => edgeIndexTracker?.sync(visibleEdges, nodes, workRef.current) ?? null,
     [edgeIndexTracker, nodes, visibleEdges],
   );
-  const pinnedEdgeIds = React.useMemo(() => {
-    const ids = [...currentSelectedEdgeIds];
-    if (hoveredEdgeId) ids.push(hoveredEdgeId);
-    if (connectionDrag && connectionDrag.type !== "new") ids.push(connectionDrag.edge.id);
-    return ids;
-  }, [connectionDrag, currentSelectedEdgeIds, hoveredEdgeId]);
+  const pinnedEdgeIds = React.useMemo(
+    () =>
+      getGraphCanvasInteractionPinnedEdgeIds(currentSelectedEdgeIds, hoveredEdgeId, connectionDrag),
+    [connectionDrag, currentSelectedEdgeIds, hoveredEdgeId],
+  );
   const edgeRenderPlan = React.useMemo(() => {
     const plan = planGraphCanvasEdgeRender({
       edges: visibleEdges,
@@ -548,64 +581,10 @@ export function GraphCanvas({
     return () => observer.disconnect();
   }, [cullingEligible]);
 
-  React.useEffect(() => {
-    return () => {
-      pendingDragNodesRef.current = null;
-      if (dragFrameRef.current !== null && typeof window !== "undefined") {
-        window.cancelAnimationFrame(dragFrameRef.current);
-        dragFrameRef.current = null;
-      }
-    };
-  }, []);
-
-  const scheduleDraggedNodesChange = React.useCallback(
-    (nextNodes: GraphCanvasNodeData[], immediate = false) => {
-      if (immediate) {
-        pendingDragNodesRef.current = null;
-        if (dragFrameRef.current !== null && typeof window !== "undefined") {
-          window.cancelAnimationFrame(dragFrameRef.current);
-          dragFrameRef.current = null;
-        }
-        onNodesChange?.(nextNodes);
-        return;
-      }
-
-      pendingDragNodesRef.current = nextNodes;
-
-      if (dragFrameRef.current !== null || typeof window === "undefined") {
-        if (typeof window === "undefined") {
-          onNodesChange?.(nextNodes);
-        }
-        return;
-      }
-
-      dragFrameRef.current = window.requestAnimationFrame(() => {
-        dragFrameRef.current = null;
-        const pendingNodes = pendingDragNodesRef.current;
-        pendingDragNodesRef.current = null;
-
-        if (pendingNodes) {
-          onNodesChange?.(pendingNodes);
-        }
-      });
-    },
-    [onNodesChange],
-  );
-
-  const commitViewport = (nextViewport: GraphCanvasViewport) => {
-    const safeViewport = {
-      ...nextViewport,
-      zoom: clampWorkflowValue(nextViewport.zoom, minZoom, maxZoom),
-    };
-    setInternalViewport(safeViewport);
-    setInternalZoom(safeViewport.zoom);
-    onZoomChange?.(safeViewport.zoom);
-    onViewportChange?.(safeViewport);
-  };
+  React.useEffect(() => () => interaction.dispose(), [interaction]);
 
   const commitZoom = (nextZoom: number) => {
-    const safeZoom = clampWorkflowValue(nextZoom, minZoom, maxZoom);
-    commitViewport({ ...currentViewport, zoom: safeZoom });
+    interaction.setZoom(nextZoom);
   };
 
   const getCanvasSelection = React.useCallback(
@@ -635,15 +614,8 @@ export function GraphCanvas({
     [edges, nodeById],
   );
 
-  const commitSelectionState = React.useCallback(
-    (selection: GraphEditorSelectionState) => {
-      const normalized = normalizeGraphEditorSelection(selectionDocument, selection);
-      setInternalSelection(normalized);
-      onSelectionStateChange?.(normalized);
-      onSelectionChange?.(getCanvasSelection(normalized));
-    },
-    [getCanvasSelection, onSelectionChange, onSelectionStateChange, selectionDocument],
-  );
+  // Controlled and uncontrolled selections share the controller's single commit path.
+  const commitSelectionState = interaction.commitSelection;
 
   const getSelectionModeFromEvent = (
     event: Pick<React.PointerEvent | React.MouseEvent, "ctrlKey" | "metaKey" | "shiftKey">,
@@ -821,16 +793,9 @@ export function GraphCanvas({
     }
   };
 
-  const finishNodeDrag = React.useCallback(() => {
-    if (!dragState) {
-      return;
-    }
-
-    const nextNodes = pendingDragNodesRef.current ?? nodes;
-    pendingDragNodesRef.current = null;
-    onNodesChangeEnd?.(nextNodes);
-    setDragState(null);
-  }, [dragState, nodes, onNodesChangeEnd]);
+  const finishNodeDrag = () => {
+    interaction.endNodeDrag(nodes);
+  };
 
   const getConnectionDragCandidate = (
     event: React.PointerEvent<HTMLElement> | React.MouseEvent<HTMLElement>,
@@ -882,60 +847,35 @@ export function GraphCanvas({
   const handlePointerMove = (
     event: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>,
   ) => {
-    if (marqueeState && !readOnly) {
-      const pointerPoint = getGraphCanvasPointerPoint(event, viewportRef.current, currentZoom);
-      setMarqueeState((current) => (current ? { ...current, pointerPoint } : current));
+    if (readOnly) {
+      return;
+    }
+    // Event-time reads: surface gestures and connection drags are not rendered by this component,
+    // so their latest state comes from the controller rather than from the last render.
+    const { surfaceGesture, connection, nodeDrag: dragState } = interaction.getState();
+    const eventZoom = interaction.getViewport().zoom;
+
+    if (surfaceGesture.marquee) {
+      interaction.updateMarquee(getGraphCanvasPointerPoint(event, viewportRef.current, eventZoom));
       return;
     }
 
-    if (panState && !readOnly) {
-      const pointer = getWorkflowPointer(event);
-      commitViewport({
-        ...panState.viewport,
-        x: Math.round(panState.viewport.x + pointer.x - panState.startX),
-        y: Math.round(panState.viewport.y + pointer.y - panState.startY),
-      });
+    if (surfaceGesture.pan) {
+      interaction.updatePan(getWorkflowPointer(event));
       return;
     }
 
-    if (connectionDrag && !readOnly) {
-      const pointerPoint = getGraphCanvasPointerPoint(event, viewportRef.current, currentZoom);
-      const distance = getWorkflowPointDistance(connectionDrag.startPoint, pointerPoint);
-      const candidate = getConnectionDragCandidate(event, connectionDrag);
-
-      setConnectionDrag((currentDrag) => {
-        if (!currentDrag) {
-          return currentDrag;
-        }
-
-        if (currentDrag.type === "new" && !currentDrag.started) {
-          const started = distance >= graphCanvasConnectionDragThreshold;
-
-          if (started) {
-            onConnectionStart?.({
-              sourceNodeId: currentDrag.sourceNodeId,
-              sourcePortId: currentDrag.sourcePortId,
-            });
-          }
-
-          return {
-            ...currentDrag,
-            ...candidate,
-            pointerPoint,
-            started,
-          };
-        }
-
-        return {
-          ...currentDrag,
-          ...candidate,
-          pointerPoint,
-        };
-      });
+    if (connection.drag) {
+      const pointerPoint = getGraphCanvasPointerPoint(event, viewportRef.current, eventZoom);
+      interaction.updateConnectionDrag(
+        pointerPoint,
+        getConnectionDragCandidate(event, connection.drag),
+        onConnectionStart,
+      );
       return;
     }
 
-    if (!dragState || readOnly) {
+    if (!dragState) {
       return;
     }
     const pointer = getWorkflowPointer(event);
@@ -946,8 +886,8 @@ export function GraphCanvas({
     }
 
     const rawPosition = {
-      x: Math.round(dragState.originalX + (pointer.x - dragState.startX) / currentZoom),
-      y: Math.round(dragState.originalY + (pointer.y - dragState.startY) / currentZoom),
+      x: Math.round(dragState.originalX + (pointer.x - dragState.startX) / eventZoom),
+      y: Math.round(dragState.originalY + (pointer.y - dragState.startY) / eventZoom),
     };
     const work = workRef.current;
     const snapVisitsBefore = work ? nodeIndex.getStats().candidateVisits : 0;
@@ -984,7 +924,7 @@ export function GraphCanvas({
         ? { ...node, x: originalPosition.x + delta.x, y: originalPosition.y + delta.y }
         : node;
     });
-    scheduleDraggedNodesChange(nextNodes, shouldCommitImmediately);
+    interaction.scheduleNodesChange(nextNodes, shouldCommitImmediately);
   };
 
   const handleNodePointerDown = React.useCallback(
@@ -992,7 +932,7 @@ export function GraphCanvas({
       event: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>,
       node: GraphCanvasNodeData,
     ) => {
-      setKeyboardTargetNodeId(null);
+      interaction.setKeyboardTarget(null);
       selectNodeFromPointer(node, event);
       if (
         readOnly ||
@@ -1023,7 +963,7 @@ export function GraphCanvas({
           return dragNode ? [[nodeId, { x: dragNode.x, y: dragNode.y }]] : [];
         }),
       ) as Record<string, GraphCanvasPoint>;
-      setDragState({
+      interaction.beginNodeDrag({
         nodeId: node.id,
         nodeIds: dragNodeIds,
         startX: pointer.x,
@@ -1038,6 +978,7 @@ export function GraphCanvas({
       currentSelectedNodeIds,
       getNodeDragGroupIds,
       groups,
+      interaction,
       nodeById,
       nodes,
       readOnly,
@@ -1045,11 +986,8 @@ export function GraphCanvas({
     ],
   );
 
-  const commitMarqueeSelection = React.useCallback(() => {
-    if (!marqueeState) {
-      return;
-    }
-
+  /** Selects what an ended marquee covers, through the retained spatial index. */
+  const commitMarqueeSelection = (marqueeState: NonNullable<MarqueeState>) => {
     const bounds = normalizeGraphEditorBounds({
       x: marqueeState.startPoint.x,
       y: marqueeState.startPoint.y,
@@ -1084,91 +1022,61 @@ export function GraphCanvas({
       work.edgeScans += 1;
     }
     commitSelectionState(nextSelection);
-    setMarqueeState(null);
-  }, [
-    commitSelectionState,
-    edgeGeometry,
-    groupBounds,
-    hiddenNodeIdSet,
-    layoutOptions,
-    marqueeState,
-    nodeById,
-    nodeIndex,
-    portPoints,
-    selectionDocument,
-    visibleEdges,
-  ]);
+  };
 
-  const handleSurfacePointerDown = React.useCallback(
-    (event: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
-      if (
-        readOnly ||
-        (event.button !== 0 && event.button !== undefined) ||
-        isGraphCanvasInteractiveTarget(event.target)
-      ) {
-        return;
-      }
+  const handleSurfacePointerDown = (
+    event: React.PointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>,
+  ) => {
+    if (
+      readOnly ||
+      (event.button !== 0 && event.button !== undefined) ||
+      isGraphCanvasInteractiveTarget(event.target)
+    ) {
+      return;
+    }
 
-      const pointer = getWorkflowPointer(event);
-      const canvasPoint = getGraphCanvasPointerPoint(event, viewportRef.current, currentZoom);
-      const useMarquee =
-        enableMarqueeSelection && (!enablePan || event.shiftKey || event.ctrlKey || event.metaKey);
+    const useMarquee =
+      enableMarqueeSelection && (!enablePan || event.shiftKey || event.ctrlKey || event.metaKey);
 
-      if (useMarquee) {
-        setMarqueeState({
-          startPoint: canvasPoint,
-          pointerPoint: canvasPoint,
-          selectionBefore: currentSelection,
-          mode: getSelectionModeFromEvent(event),
-        });
-        return;
-      }
-
-      if (enablePan) {
-        setPanState({
-          startX: pointer.x,
-          startY: pointer.y,
-          viewport: currentViewport,
-        });
-      }
-    },
-    [currentSelection, currentViewport, currentZoom, enableMarqueeSelection, enablePan, readOnly],
-  );
-
-  const finishSurfaceGesture = React.useCallback(() => {
-    commitMarqueeSelection();
-    setPanState(null);
-  }, [commitMarqueeSelection]);
-
-  const handleWheel = React.useCallback(
-    (event: React.WheelEvent<HTMLDivElement>) => {
-      if (!enableWheelZoom || (event.ctrlKey === false && event.metaKey === false)) {
-        return;
-      }
-
-      event.preventDefault();
-      const surfaceRect = event.currentTarget.getBoundingClientRect();
-      const nextZoom = clampWorkflowValue(
-        currentZoom * (event.deltaY > 0 ? 0.9 : 1.1),
-        minZoom,
-        maxZoom,
+    if (useMarquee) {
+      const canvasPoint = getGraphCanvasPointerPoint(
+        event,
+        viewportRef.current,
+        interaction.getViewport().zoom,
       );
-      const pointer = {
-        x: event.clientX - surfaceRect.left,
-        y: event.clientY - surfaceRect.top,
-      };
-      const canvasPoint = {
-        x: (pointer.x - currentViewport.x) / currentZoom,
-        y: (pointer.y - currentViewport.y) / currentZoom,
-      };
-      commitViewport({
-        x: Math.round(pointer.x - canvasPoint.x * nextZoom),
-        y: Math.round(pointer.y - canvasPoint.y * nextZoom),
-        zoom: nextZoom,
+      interaction.beginMarquee({
+        startPoint: canvasPoint,
+        pointerPoint: canvasPoint,
+        selectionBefore: interaction.getSelection(),
+        mode: getSelectionModeFromEvent(event),
       });
-    },
-    [currentViewport, currentZoom, enableWheelZoom, maxZoom, minZoom],
-  );
+      return;
+    }
+
+    if (enablePan) {
+      interaction.beginPan(getWorkflowPointer(event));
+    }
+  };
+
+  const finishSurfaceGesture = () => {
+    const marquee = interaction.endSurfaceGesture();
+    if (marquee) {
+      commitMarqueeSelection(marquee);
+    }
+  };
+
+  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    if (!enableWheelZoom || (event.ctrlKey === false && event.metaKey === false)) {
+      return;
+    }
+
+    event.preventDefault();
+    const surfaceRect = event.currentTarget.getBoundingClientRect();
+    interaction.zoomAt(
+      { x: event.clientX - surfaceRect.left, y: event.clientY - surfaceRect.top },
+      event.deltaY > 0 ? 0.9 : 1.1,
+    );
+  };
 
   const completeConnection = React.useCallback(
     (targetNodeId: string, targetPortId: string) => {
@@ -1183,13 +1091,15 @@ export function GraphCanvas({
         targetPortId,
       });
 
-      setPendingConnection(null);
+      interaction.setPendingConnection(null);
     },
-    [addConnection, pendingConnection, readOnly],
+    [addConnection, interaction, pendingConnection, readOnly],
   );
 
+  // Reads the drag at event time, so its identity (passed to every node) survives pointer moves.
   const completeConnectionDragOnPort = React.useCallback(
     (direction: GraphCanvasPortDirection, nodeId: string, portId: string) => {
+      const connectionDrag = interaction.getState().connection.drag;
       if (!connectionDrag || readOnly) {
         return false;
       }
@@ -1201,8 +1111,7 @@ export function GraphCanvas({
           targetNodeId: nodeId,
           targetPortId: portId,
         });
-        setConnectionDrag(null);
-        setPendingConnection(null);
+        interaction.clearConnection();
         suppressNextPortClickRef.current = true;
         return completed;
       }
@@ -1214,8 +1123,7 @@ export function GraphCanvas({
           targetNodeId: nodeId,
           targetPortId: portId,
         });
-        setConnectionDrag(null);
-        setPendingConnection(null);
+        interaction.clearConnection();
         return completed;
       }
 
@@ -1226,20 +1134,19 @@ export function GraphCanvas({
           targetNodeId: connectionDrag.edge.targetNodeId,
           targetPortId: connectionDrag.edge.targetPortId,
         });
-        setConnectionDrag(null);
-        setPendingConnection(null);
+        interaction.clearConnection();
         return completed;
       }
 
       return false;
     },
-    [addConnection, connectionDrag, readOnly, rewireConnection],
+    [addConnection, interaction, readOnly, rewireConnection],
   );
 
   const cancelOrDetachConnectionDrag = () => {
+    const connectionDrag = interaction.getState().connection.drag;
     if (!connectionDrag || readOnly) {
-      setConnectionDrag(null);
-      setPendingConnection(null);
+      interaction.clearConnection();
       return;
     }
 
@@ -1247,19 +1154,18 @@ export function GraphCanvas({
       if (connectionDrag.started) {
         onConnectionCancel?.();
       }
-      setConnectionDrag(null);
-      setPendingConnection(null);
+      interaction.clearConnection();
       return;
     }
 
     removeEdge(connectionDrag.edge, "endpoint-detach");
-    setConnectionDrag(null);
-    setPendingConnection(null);
+    interaction.clearConnection();
   };
 
   const completeConnectionDragFromPointer = (
     event: React.PointerEvent<HTMLElement> | React.MouseEvent<HTMLElement>,
   ) => {
+    const connectionDrag = interaction.getState().connection.drag;
     if (!connectionDrag || readOnly) {
       return;
     }
@@ -1286,7 +1192,7 @@ export function GraphCanvas({
 
   const fitView = () => {
     if (!canvasSize || nodes.length === 0) {
-      commitViewport({ x: 0, y: 0, zoom: 1 });
+      interaction.commitViewport({ x: 0, y: 0, zoom: 1 });
       return;
     }
 
@@ -1303,7 +1209,7 @@ export function GraphCanvas({
       ),
     );
 
-    commitViewport({
+    interaction.commitViewport({
       x: Math.round(padding - bounds.x * nextZoom),
       y: Math.round(padding - bounds.y * nextZoom),
       zoom: nextZoom,
@@ -1325,7 +1231,7 @@ export function GraphCanvas({
     if (!nextNode) {
       return false;
     }
-    setKeyboardTargetNodeId(nextNode.id);
+    interaction.setKeyboardTarget(nextNode.id);
     commitSelectionState({
       nodeIds: [nextNode.id],
       edgeIds: [],
@@ -1344,14 +1250,11 @@ export function GraphCanvas({
       : event.key === "Escape";
     if (shouldCancel) {
       event.preventDefault();
-      if (pendingConnection || connectionDrag?.type === "new") {
+      const { pending, drag } = interaction.getState().connection;
+      if (pending || drag?.type === "new") {
         onConnectionCancel?.();
       }
-      setPendingConnection(null);
-      setConnectionDrag(null);
-      setMarqueeState(null);
-      setPanState(null);
-      setKeyboardTargetNodeId(null);
+      interaction.cancelGestures();
       commitSelectionState(clearGraphEditorSelection());
       return;
     }
@@ -1422,11 +1325,10 @@ export function GraphCanvas({
       ) {
         return;
       }
-      setConnectionDrag(null);
-      setPendingConnection(nextConnection);
+      interaction.setPendingConnection(nextConnection);
       onConnectionStart?.(nextConnection);
     },
-    [onConnectionStart, pendingConnection],
+    [interaction, onConnectionStart, pendingConnection],
   );
 
   const handleInputPointerUp = React.useCallback(
@@ -1447,21 +1349,26 @@ export function GraphCanvas({
       if (target instanceof Element && target.hasPointerCapture?.(event.pointerId)) {
         target.releasePointerCapture(event.pointerId);
       }
-      const pointerPoint = getGraphCanvasPointerPoint(event, viewportRef.current, currentZoom);
+      const pointerPoint = getGraphCanvasPointerPoint(
+        event,
+        viewportRef.current,
+        interaction.getViewport().zoom,
+      );
       const nextConnection = { sourceNodeId: nodeId, sourcePortId: portId };
-      setPendingConnection(null);
-      setPendingConnection(nextConnection);
       onConnectionStart?.(nextConnection);
-      setConnectionDrag({
-        type: "new",
-        sourceNodeId: nodeId,
-        sourcePortId: portId,
-        startPoint: pointerPoint,
-        pointerPoint,
-        started: true,
-      });
+      interaction.beginConnectionDrag(
+        {
+          type: "new",
+          sourceNodeId: nodeId,
+          sourcePortId: portId,
+          startPoint: pointerPoint,
+          pointerPoint,
+          started: true,
+        },
+        nextConnection,
+      );
     },
-    [currentZoom, onConnectionStart, readOnly],
+    [interaction, onConnectionStart, readOnly],
   );
 
   const handleOutputPointerUp = React.useCallback(
@@ -1500,14 +1407,6 @@ export function GraphCanvas({
         : measuredPortPoints,
     );
   }, [connectionDrag, currentZoom, edges, measurePorts, nodes, pendingConnection, renderedNodeIds]);
-
-  React.useEffect(() => {
-    return () => {
-      if (dragFrameRef.current !== null) {
-        window.cancelAnimationFrame(dragFrameRef.current);
-      }
-    };
-  }, []);
 
   return (
     <div
@@ -1583,28 +1482,24 @@ export function GraphCanvas({
           finishSurfaceGesture();
         }}
       >
-        <div
+        <GraphCanvasViewportLayer
           ref={viewportRef}
+          controller={interaction}
+          canvasSize={canvasSize}
           data-slot="workflow-builder-viewport"
           onFocus={(event) => {
             const nodeId = (event.target as HTMLElement).closest<HTMLElement>(
               "[data-slot='workflow-builder-node']",
             )?.dataset.nodeId;
-            setFocusedNodeId(nodeId ?? null);
+            interaction.setFocusedNode(nodeId ?? null);
           }}
           onBlur={(event) => {
             const next = event.relatedTarget as HTMLElement | null;
             if (!next || !event.currentTarget.contains(next)) {
-              setFocusedNodeId(null);
+              interaction.setFocusedNode(null);
             }
           }}
           className="relative min-h-[52rem] min-w-[72rem] origin-top-left"
-          style={{
-            transform: `translate(${currentViewport.x}px, ${currentViewport.y}px) scale(${currentZoom})`,
-            minWidth: canvasSize?.width,
-            minHeight: canvasSize?.height,
-            width: `${100 / currentZoom}%`,
-          }}
         >
           {renderedGroupBounds.map((group) => {
             const sourceGroup = groups.find((candidate) => candidate.id === group.groupId);
@@ -1651,7 +1546,7 @@ export function GraphCanvas({
                       return dragNode ? [[nodeId, { x: dragNode.x, y: dragNode.y }]] : [];
                     }),
                   ) as Record<string, GraphCanvasPoint>;
-                  setDragState({
+                  interaction.beginNodeDrag({
                     nodeId: firstNode.id,
                     nodeIds: orderedGraphCanvasNodeIds(nodes, group.nodeIds),
                     startX: pointer.x,
@@ -1695,12 +1590,8 @@ export function GraphCanvas({
               return (
                 <g
                   key={edge.id}
-                  onPointerEnter={() => setHoveredEdgeId(edge.id)}
-                  onPointerLeave={() =>
-                    setHoveredEdgeId((currentHoveredEdgeId) =>
-                      currentHoveredEdgeId === edge.id ? null : currentHoveredEdgeId,
-                    )
-                  }
+                  onPointerEnter={() => interaction.setHoveredEdge(edge.id)}
+                  onPointerLeave={() => interaction.clearHoveredEdge(edge.id)}
                 >
                   <path
                     data-slot="workflow-builder-edge-hit"
@@ -1749,13 +1640,12 @@ export function GraphCanvas({
                         onPointerDown={(event) => {
                           event.stopPropagation();
                           selectEdge(edge);
-                          setPendingConnection(null);
                           const pointerPoint = getGraphCanvasPointerPoint(
                             event,
                             viewportRef.current,
                             currentZoom,
                           );
-                          setConnectionDrag({
+                          interaction.beginConnectionDrag({
                             type: "rewire-source",
                             edge,
                             startPoint: pointerPoint,
@@ -1769,13 +1659,12 @@ export function GraphCanvas({
                         onPointerDown={(event) => {
                           event.stopPropagation();
                           selectEdge(edge);
-                          setPendingConnection(null);
                           const pointerPoint = getGraphCanvasPointerPoint(
                             event,
                             viewportRef.current,
                             currentZoom,
                           );
-                          setConnectionDrag({
+                          interaction.beginConnectionDrag({
                             type: "rewire-target",
                             edge,
                             startPoint: pointerPoint,
@@ -1788,22 +1677,12 @@ export function GraphCanvas({
                 </g>
               );
             })}
-            {connectionDrag ? (
-              <path
-                data-slot="workflow-builder-connection-preview"
-                d={
-                  getWorkflowConnectionDragLine(nodeById, connectionDrag, portPoints, layoutOptions)
-                    .path
-                }
-                className={cn(
-                  "fill-none stroke-muted-foreground",
-                  connectionDrag.targetValid === true && "stroke-primary",
-                  connectionDrag.targetValid === false && "stroke-destructive",
-                )}
-                strokeDasharray={connectionDrag.targetValid ? undefined : "6 5"}
-                strokeWidth={3}
-              />
-            ) : null}
+            <GraphCanvasConnectionPreview
+              controller={interaction}
+              nodeById={nodeById}
+              portPoints={portPoints}
+              layoutOptions={layoutOptions}
+            />
           </svg>
           {renderedNodes.map((node) => (
             <GraphCanvasNode
@@ -1838,14 +1717,8 @@ export function GraphCanvas({
               onNodePointerDown={handleNodePointerDown}
             />
           ))}
-          {marqueeState ? (
-            <div
-              data-slot="workflow-builder-marquee"
-              className="pointer-events-none absolute rounded-sm border border-primary bg-primary/10"
-              style={getGraphCanvasMarqueeStyle(marqueeState, nodeLayerIndex.size + 2)}
-            />
-          ) : null}
-        </div>
+          <GraphCanvasMarqueeOverlay controller={interaction} zIndex={nodeLayerIndex.size + 2} />
+        </GraphCanvasViewportLayer>
         {renderPlan.culling ? (
           <div
             role="status"
@@ -1898,19 +1771,6 @@ function getGraphCanvasMarqueeEdgeAndGroupItems(
       bounds: group.bounds,
     })),
   ];
-}
-
-function getGraphCanvasMarqueeStyle(
-  marquee: { startPoint: { x: number; y: number }; pointerPoint: { x: number; y: number } },
-  zIndex: number,
-): React.CSSProperties {
-  const bounds = normalizeGraphEditorBounds({
-    x: marquee.startPoint.x,
-    y: marquee.startPoint.y,
-    width: marquee.pointerPoint.x - marquee.startPoint.x,
-    height: marquee.pointerPoint.y - marquee.startPoint.y,
-  });
-  return { left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height, zIndex };
 }
 
 /** Document order, with the primary selected node raised above every other node. */

@@ -12,6 +12,11 @@
   - The canvas fills the remaining height of the workbench. Give the `GraphWorkbench` a height through `className`; it defaults to `min-h-[36rem]`. Grid-column classes passed through `className` no longer have any effect.
 - `InspectorPanel` renders its header, scrolling body, and footer with `EditorInspector`, `EditorInspectorHeader`, `EditorInspectorContent`, and `EditorInspectorFooter`. Its root is a labelled `section` instead of an `aside`, and it keeps `data-slot="inspector-panel"`.
 - `GraphWorkbench` arrow-key navigation (`navigate.*` hotkeys, including rebound keys) is now handled by `GraphCanvas` through its retained spatial index (`findGraphEditorNodeInDirection`). It no longer scans every node, and it skips hidden nodes the same way canvas navigation does.
+- `GraphCanvas` interaction update domains (#39, part of #32): viewport/pan/zoom, selection, node drag, connection drag, surface gestures (marquee and pan), and focus/hover pins now live in one internal headless interaction controller with separately notified domains. Public props, import paths, and controlled/uncontrolled behavior are unchanged; controlled and uncontrolled viewport and selection commits share one transition path. Fast pointer updates now rerender only the layer that draws them:
+  - panning an uncontrolled canvas rerenders the transformed viewport element only (the whole canvas still rerenders while culling, which depends on the viewport position);
+  - marquee moves rerender the marquee overlay, and connection or rewire drag moves rerender the preview path, instead of the canvas and every node;
+  - `GraphWorkbench`'s built-in palette and inspector skip viewport and drag frames whose displayed inputs are unchanged. `renderPalette`/`renderInspector` still receive the full controller on every update.
+  - Render planning keeps its owner (`render-plan.ts`); it reads the viewport and the interaction pins from the controller.
 
 ## Added
 
