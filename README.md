@@ -10,6 +10,10 @@ test fixtures can also be explored directly: `?fixture=large-graph` exercises a
 5,000-node graph (add `&virtualization=off` for comparison),
 `?fixture=canvas-connection-validation` exercises connection validation, and
 `?fixture=composed-node-body` exercises custom controls in graph nodes.
+`?fixture=react-flow-comparison` renders one small graph in `GraphCanvas` and in a pinned,
+development-only React Flow reference side by side; see
+[docs/react-flow-comparison.md](docs/react-flow-comparison.md) for the gesture journey, the
+classified divergences and timings.
 
 Validation builds and checks the playground artifact (`bun run verify:pages`) on
 every pull request and `main` push. After `main` validation succeeds, the shared

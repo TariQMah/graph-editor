@@ -53,6 +53,9 @@ import {
 
 import "./styles.css";
 
+// Loaded on demand, so React Flow (a development reference, #56) stays out of the main bundle.
+const ReactFlowComparisonPage = React.lazy(() => import("./react-flow-comparison/ComparisonPage"));
+
 type ExampleView = "workflow" | "diagrams";
 type DiagramKind = "relationship" | "process" | "org";
 
@@ -250,6 +253,14 @@ function App() {
     return <LargeGraphFixture />;
   }
 
+  if (fixture === "react-flow-comparison") {
+    return (
+      <React.Suspense fallback={null}>
+        <ReactFlowComparisonPage />
+      </React.Suspense>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-background text-foreground">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
@@ -270,6 +281,9 @@ function App() {
               href="https://moritzbrantner.github.io/timeline-editor/"
             >
               Timeline Editor
+            </a>
+            <a className="underline underline-offset-2" href="?fixture=react-flow-comparison">
+              React Flow comparison
             </a>
           </nav>
         </div>
