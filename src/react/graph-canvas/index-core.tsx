@@ -1033,26 +1033,6 @@ function isGraphCanvasPortDirection(
   return direction === "input" || direction === "output";
 }
 
-function isGraphNodeControlEvent(target: EventTarget) {
-  return (
-    target instanceof HTMLElement &&
-    Boolean(
-      target.closest(
-        [
-          "[data-slot='workflow-builder-port']",
-          "[data-slot='workflow-node-port']",
-          "[data-slot='workflow-node-minimize']",
-          "[data-slot='workflow-node-menu-trigger']",
-          "[data-slot='graph-node-body']",
-          "[data-slot='graph-node-minimized-content']",
-          "[data-slot='graph-node-port-content']",
-          "[data-slot='graph-node-title']",
-        ].join(", "),
-      ),
-    )
-  );
-}
-
 function isGraphCanvasEditableTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) {
     return false;
@@ -1164,7 +1144,6 @@ export {
   getGraphCanvasPortTypeSource,
   measureGraphCanvasPortPoints,
   graphCanvasPortPointMapsAreEqual,
-  isGraphNodeControlEvent,
   isGraphCanvasEditableTarget,
   isGraphCanvasInteractiveTarget,
   getWorkflowPointer,

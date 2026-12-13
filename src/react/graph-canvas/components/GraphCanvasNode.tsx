@@ -57,6 +57,7 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
   return (
     <div
       data-slot="workflow-builder-node"
+      data-graph-node-drag="handle"
       data-node-id={node.id}
       data-selected={selected ? "true" : undefined}
       data-hidden={hidden ? "true" : undefined}

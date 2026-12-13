@@ -453,8 +453,8 @@ and geometry:
 - `getNodeBodyHeight` feeds the one geometry model (`GraphNodeLayoutOptions.nodeBodyHeight`), so
   port anchors, edges, snapping, bounds and `alignGraphEditorNodes` / `distributeGraphEditorNodes`
   (via their `layoutOptions` argument) stay consistent.
-- Pointer interaction inside the body never starts a node drag. Graph shortcuts ignore editable
-  targets.
+- Pointer interaction inside the body never starts a node drag (see "Node drag ownership" below).
+  Graph shortcuts such as Delete and Shift+Arrow ignore keys pressed on body content.
 - `renderMinimizedNodeContent` shows compact content, such as one value field, inline in a
   minimized node's header. It fits the fixed minimized geometry and also never starts a drag.
   `GraphNode` takes it as `minimizedContent`.
@@ -470,6 +470,35 @@ and geometry:
 - `GraphNode` accepts the same content as `body` + `nodeBodyHeight`. `GraphNodeBody` is the
   exported slot component, alongside `GraphNodeMenu`, `GraphNodeMinimizeButton`,
   `GraphNodePortColumn` and `GraphNodeMinimizedPorts`.
+
+#### Node drag ownership
+
+Only declared drag surfaces move a node, so consumers compose ordinary controls without stopping
+pointer or mouse events:
+
+- The node shell, header (including the default title button) and port area are drag surfaces.
+  They accept mouse, pen and touch drags, and never start text selection.
+- Consumer slots (body, title, port content, minimized content) are not. Pressing, typing,
+  toggling, choosing or selecting text there selects the node and focuses the control, but never
+  moves it.
+- Interactive elements never start a drag, even inside a surface: native form controls, buttons,
+  links, labels, editable content and ARIA widget roles.
+- `GraphNodeDragHandle` declares an extra surface inside consumer content, such as a grip in a
+  body:
+
+```tsx
+renderNodeBody={({ node }) => (
+  <div className="flex items-center gap-2">
+    <ThresholdField nodeId={node.id} />
+    <GraphNodeDragHandle aria-label={`Move ${node.label}`}>⠿</GraphNodeDragHandle>
+  </div>
+)}
+```
+
+The contract is the `data-graph-node-drag` attribute (`graphNodeDragAttribute`): the nearest
+`"handle"` or `"none"` marker wins, and interactive elements count as `"none"` unless they carry
+`"handle"` themselves. `getGraphNodeDragOwnership(target)` and `isGraphNodeDragTarget(target)`
+resolve a pointer target the same way the canvas does.
 
 `GraphWorkbench` exposes the same selection state through its controller and default UI. Consumers
 can add host-specific commands with the `commands` prop and can customize group inspection with

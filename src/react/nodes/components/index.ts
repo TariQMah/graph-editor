@@ -9,3 +9,4 @@ export { GraphNodeMinimizedPorts } from "./GraphNodeMinimizedPorts";
 export { GraphNodeMinimizedPortStack } from "./GraphNodeMinimizedPortStack";
 export { GraphNodePortColumn } from "./GraphNodePortColumn";
 export { GraphNodePortAnchor } from "./GraphNodePortAnchor";
+export { GraphNodeDragHandle } from "./GraphNodeDragHandle";

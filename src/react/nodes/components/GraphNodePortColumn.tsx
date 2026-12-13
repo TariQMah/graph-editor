@@ -77,10 +77,11 @@ export function GraphNodePortColumn({
                 {anchor}
                 <div
                   data-slot="graph-node-port-content"
+                  data-graph-node-drag="none"
                   className={
                     direction === "input"
-                      ? "absolute bottom-1.5 left-3 right-2 z-10"
-                      : "absolute bottom-1.5 left-2 right-3 z-10"
+                      ? "absolute bottom-1.5 left-3 right-2 z-10 select-text"
+                      : "absolute bottom-1.5 left-2 right-3 z-10 select-text"
                   }
                 >
                   {content}

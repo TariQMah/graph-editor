@@ -78,6 +78,7 @@ export function GraphNodeInline({
         <button
           type="button"
           data-slot="workflow-node-select"
+          data-graph-node-drag="handle"
           aria-label={node.label}
           className="block w-full min-w-0 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 focus-visible:ring-offset-1"
           onClick={(event) => {
