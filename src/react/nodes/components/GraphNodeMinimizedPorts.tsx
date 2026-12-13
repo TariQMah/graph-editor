@@ -2,16 +2,19 @@
 
 import * as React from "react";
 
-import {
-  getGraphNodeMinimizedPortsHeight,
-  type GraphNodeData,
-  type GraphNodePort,
-} from "../index-core";
+import type { GraphEditorNodeGeometry } from "../../../node-metrics";
+import type { GraphNodeData, GraphNodePort } from "../index-core";
 import { GraphNodeMinimizedPortStack } from "./GraphNodeMinimizedPortStack";
 
+/**
+ * The edge anchors of a one-line node (compact or minimized, #48): a layer over the whole node
+ * with every input dot on the left edge and every output dot on the right edge, at the anchors of
+ * `geometry`. Render it inside the node shell.
+ */
 export function GraphNodeMinimizedPorts({
   node,
-  layout = "stacked",
+  geometry,
+  slot = "workflow-node-minimized-ports",
   inputDisabled,
   outputDisabled,
   onInputClick,
@@ -23,8 +26,8 @@ export function GraphNodeMinimizedPorts({
   getOutputAriaLabel,
 }: {
   node: GraphNodeData;
-  /** `inline`: the dots overlay the single header line, on the node's left and right edges. */
-  layout?: "stacked" | "inline";
+  geometry: GraphEditorNodeGeometry;
+  slot?: string;
   inputDisabled: boolean;
   outputDisabled: boolean;
   onInputClick?: (port: GraphNodePort, node: GraphNodeData) => void;
@@ -47,33 +50,17 @@ export function GraphNodeMinimizedPorts({
   getInputAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
   getOutputAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
 }) {
-  const inputs = node.inputs ?? [];
-  const outputs = node.outputs ?? [];
-
-  const inline = layout === "inline";
-
   return (
     <div
-      data-slot="workflow-node-minimized-ports"
-      data-layout={layout}
-      className={
-        inline
-          ? "pointer-events-none absolute inset-0 z-30"
-          : "relative border-t border-zinc-100 bg-white"
-      }
-      style={inline ? undefined : { height: getGraphNodeMinimizedPortsHeight(node) }}
+      data-slot={slot}
+      data-presentation={geometry.presentation}
+      className="pointer-events-none absolute inset-0 z-30"
     >
-      {inline ? null : (
-        <div className="pointer-events-none absolute inset-x-3 top-1/2 flex -translate-y-1/2 items-center justify-between text-[10px] font-semibold uppercase text-zinc-500">
-          <span>{inputs.length} in</span>
-          <span>{outputs.length} out</span>
-        </div>
-      )}
       <GraphNodeMinimizedPortStack
         direction="input"
         node={node}
-        ports={inputs}
-        inline={inline}
+        ports={node.inputs ?? []}
+        anchors={geometry.inputs}
         disabled={inputDisabled}
         onClick={onInputClick}
         onPointerUp={onInputPointerUp}
@@ -82,8 +69,8 @@ export function GraphNodeMinimizedPorts({
       <GraphNodeMinimizedPortStack
         direction="output"
         node={node}
-        ports={outputs}
-        inline={inline}
+        ports={node.outputs ?? []}
+        anchors={geometry.outputs}
         disabled={outputDisabled}
         onClick={onOutputClick}
         onPointerDown={onOutputPointerDown}

@@ -12,18 +12,22 @@ export function GraphCanvasMiniMap({
   selectedNodeId,
   showPortColumnHeaders = true,
   getNodeWidth,
-  minimizedNodeLayout = "stacked",
+  // Deprecated and ignored: minimized nodes are always one line (#48). Kept out of `props`.
+  minimizedNodeLayout: _minimizedNodeLayout,
+  layoutOptions: canvasLayoutOptions,
   className,
   ...props
 }: GraphCanvasMiniMapProps) {
   void _edges;
   const layoutOptions = React.useMemo(
-    () => ({
-      showPortColumnHeaders,
-      minimizedLayout: minimizedNodeLayout,
-      ...(getNodeWidth ? { nodeWidth: getNodeWidth as (node: unknown) => number | undefined } : {}),
-    }),
-    [getNodeWidth, minimizedNodeLayout, showPortColumnHeaders],
+    () =>
+      canvasLayoutOptions ?? {
+        showPortColumnHeaders,
+        ...(getNodeWidth
+          ? { nodeWidth: getNodeWidth as (node: unknown) => number | undefined }
+          : {}),
+      },
+    [canvasLayoutOptions, getNodeWidth, showPortColumnHeaders],
   );
   const bounds = React.useMemo(
     () => getWorkflowBounds(nodes, layoutOptions),

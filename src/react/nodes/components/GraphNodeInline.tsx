@@ -10,70 +10,30 @@ import {
   graphNodeCompactPortSummary,
   graphNodeInlineTitle,
   type GraphNodeData,
-  type GraphNodePort,
 } from "../index-core";
-import { GraphNodeInlinePort } from "./GraphNodeInlinePort";
 
+/**
+ * The content line of a compact node (#48): its label and a one-line port summary. It fills the
+ * node shell, whose size comes from the geometry model; the port anchors are drawn separately by
+ * `GraphNodeMinimizedPorts`.
+ */
 export function GraphNodeInline({
   node,
-  readOnly,
-  inputDisabled,
-  outputDisabled,
   onNodeSelect,
-  onInputClick,
-  onOutputClick,
-  onInputPointerUp,
-  onOutputPointerDown,
-  onOutputPointerUp,
-  getInputAriaLabel,
-  getOutputAriaLabel,
 }: {
   node: GraphNodeData;
-  readOnly: boolean;
-  inputDisabled: boolean;
-  outputDisabled: boolean;
   onNodeSelect?: (node: GraphNodeData) => void;
-  onInputClick?: (port: GraphNodePort, node: GraphNodeData) => void;
-  onOutputClick?: (port: GraphNodePort, node: GraphNodeData) => void;
-  onInputPointerUp?: (
-    port: GraphNodePort,
-    node: GraphNodeData,
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => void;
-  onOutputPointerDown?: (
-    port: GraphNodePort,
-    node: GraphNodeData,
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => void;
-  onOutputPointerUp?: (
-    port: GraphNodePort,
-    node: GraphNodeData,
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => void;
-  getInputAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
-  getOutputAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
 }) {
-  const input = node.inputs?.[0];
-  const output = node.outputs?.[0];
-
   return (
     <div
       data-slot="workflow-node-inline"
+      data-graph-node-drag="handle"
       className={cn(
-        "relative flex h-12 items-center gap-2 rounded-lg px-3",
+        "relative flex h-full items-center gap-2 rounded-lg px-3",
         getGraphNodeToneClasses(node.tone ?? getGraphNodeToneFromStatus(node.status)),
       )}
       title={graphNodeInlineTitle(node)}
     >
-      <GraphNodeInlinePort
-        direction="input"
-        node={node}
-        port={input}
-        disabled={inputDisabled}
-        onClick={onInputClick}
-        onPointerUp={onInputPointerUp}
-        getAriaLabel={getInputAriaLabel}
-      />
       <div className="min-w-0 flex-1">
         <button
           type="button"
@@ -92,16 +52,6 @@ export function GraphNodeInline({
           {graphNodeCompactPortSummary(node)}
         </div>
       </div>
-      <GraphNodeInlinePort
-        direction="output"
-        node={node}
-        port={output}
-        disabled={outputDisabled || readOnly}
-        onClick={onOutputClick}
-        onPointerDown={onOutputPointerDown}
-        onPointerUp={onOutputPointerUp}
-        getAriaLabel={getOutputAriaLabel}
-      />
     </div>
   );
 }

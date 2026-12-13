@@ -151,7 +151,8 @@ export function GraphCanvas({
   showPortColumnHeaders = true,
   showNodeCategory = true,
   getNodeWidth,
-  minimizedNodeLayout = "stacked",
+  // Deprecated and ignored: minimized nodes are always one line (#48). Kept out of `props`.
+  minimizedNodeLayout: _minimizedNodeLayout,
   enableMarqueeSelection = true,
   enablePan = true,
   enableWheelZoom = true,
@@ -341,13 +342,12 @@ export function GraphCanvas({
   const layoutOptions = React.useMemo(
     () => ({
       showPortColumnHeaders,
-      minimizedLayout: minimizedNodeLayout,
       ...(renderNodeBody && getNodeBodyHeight
         ? { nodeBodyHeight: getNodeBodyHeight as (node: unknown) => number }
         : {}),
       ...(getNodeWidth ? { nodeWidth: getNodeWidth as (node: unknown) => number | undefined } : {}),
     }),
-    [getNodeBodyHeight, getNodeWidth, minimizedNodeLayout, renderNodeBody, showPortColumnHeaders],
+    [getNodeBodyHeight, getNodeWidth, renderNodeBody, showPortColumnHeaders],
   );
   const selectedNode = currentSelectedNodeId ? nodeById.get(currentSelectedNodeId) : undefined;
   const selectedEdge = React.useMemo(
@@ -1817,7 +1817,6 @@ export function GraphCanvas({
               showPortColumnHeaders={showPortColumnHeaders}
               showNodeCategory={showNodeCategory}
               getNodeWidth={getNodeWidth}
-              minimizedNodeLayout={minimizedNodeLayout}
               renderNodeBody={renderNodeBody}
               getNodeBodyHeight={getNodeBodyHeight}
               renderMinimizedNodeContent={renderMinimizedNodeContent}
@@ -1859,7 +1858,7 @@ export function GraphCanvas({
             selectedNodeId={currentSelectedNodeId}
             showPortColumnHeaders={showPortColumnHeaders}
             getNodeWidth={getNodeWidth}
-            minimizedNodeLayout={minimizedNodeLayout}
+            layoutOptions={layoutOptions}
             className="absolute right-3 bottom-3"
           />
         ) : null}

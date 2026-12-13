@@ -180,7 +180,10 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
   showNodeCategory?: boolean;
   /** Per-node width override for every geometry consumer; `undefined` keeps the default. */
   getNodeWidth?: (node: GraphCanvasNodeData) => number | undefined;
-  /** `stacked` (default) or `inline`: one-line minimized nodes with edge port dots. */
+  /**
+   * @deprecated Since #48 a minimized node is always one line with its port anchors on the left
+   * and right edges (the former `inline` layout). Accepted and ignored.
+   */
   minimizedNodeLayout?: "stacked" | "inline";
   enableMarqueeSelection?: boolean;
   enablePan?: boolean;
@@ -306,7 +309,13 @@ export type GraphCanvasMiniMapProps = React.ComponentProps<"div"> & {
   selectedNodeId?: string | null;
   showPortColumnHeaders?: boolean;
   getNodeWidth?: GraphCanvasProps["getNodeWidth"];
+  /** @deprecated Ignored; minimized nodes are always one line (#48). */
   minimizedNodeLayout?: GraphCanvasProps["minimizedNodeLayout"];
+  /**
+   * The canvas's complete node layout options (body heights included). When given, they replace
+   * `showPortColumnHeaders` and `getNodeWidth`, so the minimap bounds use the canvas's geometry.
+   */
+  layoutOptions?: GraphNodeLayoutOptions;
 };
 
 type PendingConnection = {
@@ -553,23 +562,16 @@ function getGraphNodePortPoint(
   portPoints: GraphCanvasPortPointMap = {},
   layoutOptions: GraphNodeLayoutOptions = {},
 ): GraphCanvasPoint {
-  const size = getGraphNodeSize(node, layoutOptions);
-  const compact = node.variant === "compact";
   const measuredPoint = portPoints[getGraphCanvasPortPointKey(node.id, direction, portId)];
 
   if (measuredPoint) {
     return measuredPoint;
   }
 
-  const x = node.x + getGraphNodePortDotXOffset(node, direction, layoutOptions);
-
-  if (compact) {
-    return {
-      x,
-      y: node.y + size.height / 2,
-    };
-  }
-
+  // Every presentation (default, compact, minimized) anchors each port through the one geometry
+  // model, so edges follow the rendered dots through minimize and restore (#48).
+  const size = getGraphNodeSize(node, layoutOptions);
+  const x = node.x + (direction === "input" ? 0 : size.width);
   const ports = direction === "input" ? (node.inputs ?? []) : (node.outputs ?? []);
   const portIndex = ports.findIndex((port) => port.id === portId);
 
@@ -809,16 +811,6 @@ function nudgeGraphCanvasNodes(
   });
 
   return moved ? nextNodes : nodes;
-}
-
-function getGraphNodePortDotXOffset(
-  node: GraphCanvasNodeData,
-  direction: GraphCanvasPortDirection,
-  layoutOptions: GraphNodeLayoutOptions = {},
-) {
-  const size = getGraphNodeSize(node, layoutOptions);
-
-  return direction === "input" ? 0 : size.width;
 }
 
 /**

@@ -64,6 +64,18 @@ export {
   type GraphEditorNodeLayoutOptions,
   type GraphEditorNodeSize,
 };
+export {
+  getGraphEditorNodeGeometry,
+  getGraphEditorNodePresentation,
+  graphEditorNodeCompactHeight,
+  graphEditorNodeCompactWidth,
+  graphEditorNodeMinimizedHeight,
+  graphEditorNodeMinimizedWidth,
+  type GraphEditorNodeGeometry,
+  type GraphEditorNodeMinimizedLayout,
+  type GraphEditorNodePortAnchor,
+  type GraphEditorNodePresentation,
+} from "./node-metrics";
 
 export type GraphEditorLayoutDiagnosticCode =
   /** A cycle among arranged nodes: at least one edge is reversed, so rank order cannot follow it. */

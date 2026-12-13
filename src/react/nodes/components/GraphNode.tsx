@@ -4,16 +4,12 @@ import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
 import {
-  getGraphNodeBodyHeight,
-  getGraphNodeHeaderHeight,
+  getGraphNodeGeometry,
   getGraphNodePackageLabel,
   getGraphNodePortLayout,
-  getGraphNodeSize,
   getGraphNodeToneClasses,
   getGraphNodeToneDotClass,
   getGraphNodeToneFromStatus,
-  graphNodeMinimizedHeaderHeight,
-  graphNodeUsesCompactVariant,
   type GraphNodeProps,
 } from "../index-core";
 import { GraphNodeBody } from "./GraphNodeBody";
@@ -40,7 +36,8 @@ export function GraphNode({
   titleContent,
   nodeBodyHeight,
   nodeWidth,
-  minimizedLayout = "stacked",
+  // Deprecated and ignored: minimized nodes are always one line (#48). Kept out of `props`.
+  minimizedLayout: _minimizedLayout,
   menuItems = [],
   menuLabel = "Actions",
   onNodeSelect,
@@ -72,21 +69,24 @@ export function GraphNode({
   const layoutOptions = React.useMemo(
     () => ({
       showPortColumnHeaders,
-      minimizedLayout,
       ...(nodeBodyHeight ? { nodeBodyHeight } : {}),
       ...(nodeWidth ? { nodeWidth } : {}),
     }),
-    [minimizedLayout, nodeBodyHeight, nodeWidth, showPortColumnHeaders],
+    [nodeBodyHeight, nodeWidth, showPortColumnHeaders],
   );
-  const inlineMinimized = minimized && minimizedLayout === "inline";
-  const bodyHeight = body ? getGraphNodeBodyHeight(resolvedNode, layoutOptions) : 0;
-  const compact = graphNodeUsesCompactVariant(resolvedNode);
+  // One deterministic geometry model drives the shell size, header, body and every anchor (#48).
+  const geometry = getGraphNodeGeometry(resolvedNode, layoutOptions);
+  const presentation = geometry.presentation;
+  const compact = presentation === "compact";
+  const collapsed = presentation === "minimized";
+  const bodyHeight = body ? geometry.bodyHeight : 0;
+  // A controlled `minimized` without a handler cannot change, so it shows no control.
+  const minimizable = node.minimized === undefined || onMinimizedChange !== undefined;
   // An idle status carries no information, so it draws no indicator (#49).
   const statusTone = resolvedNode.tone ?? getGraphNodeToneFromStatus(resolvedNode.status);
   const chip = showCategory
     ? (resolvedNode.eyebrow ?? resolvedNode.category ?? resolvedNode.kind)
     : resolvedNode.eyebrow;
-  const size = getGraphNodeSize(resolvedNode, layoutOptions);
   const portLayout = getGraphNodePortLayout(resolvedNode);
 
   const changeMinimized = (nextMinimized: boolean) => {
@@ -102,6 +102,7 @@ export function GraphNode({
         data-slot="workflow-node"
         data-graph-node-drag="handle"
         data-compact="true"
+        data-presentation="compact"
         data-selected={selected ? "true" : undefined}
         data-status={resolvedNode.status}
         className={cn(
@@ -111,15 +112,16 @@ export function GraphNode({
           selected ? "border-zinc-950 ring-2 ring-zinc-950/10" : "border-zinc-200",
           className,
         )}
-        style={{ width: size.width, height: size.height, ...style }}
+        style={{ width: geometry.width, height: geometry.height, ...style }}
         {...props}
       >
-        <GraphNodeInline
+        <GraphNodeInline node={resolvedNode} onNodeSelect={onNodeSelect} />
+        <GraphNodeMinimizedPorts
           node={resolvedNode}
-          readOnly={readOnly}
+          geometry={geometry}
+          slot="workflow-node-compact-ports"
           inputDisabled={inputDisabled}
-          outputDisabled={outputDisabled}
-          onNodeSelect={onNodeSelect}
+          outputDisabled={outputDisabled || readOnly}
           onInputClick={onInputClick}
           onOutputClick={onOutputClick}
           onInputPointerUp={onInputPointerUp}
@@ -136,17 +138,19 @@ export function GraphNode({
     <div
       data-slot="workflow-node"
       data-graph-node-drag="handle"
-      data-minimized={minimized ? "true" : undefined}
+      data-minimized={collapsed ? "true" : undefined}
+      data-presentation={presentation}
       data-selected={selected ? "true" : undefined}
       data-status={resolvedNode.status}
-      data-minimized-layout={minimized ? minimizedLayout : undefined}
+      // Kept for consumers that read it; minimized nodes have only the one-line layout (#48).
+      data-minimized-layout={collapsed ? "inline" : undefined}
       className={cn(
         "relative flex overflow-visible rounded-lg border bg-white text-left shadow-sm transition-colors",
-        inlineMinimized ? "flex-row items-stretch" : "flex-col",
+        collapsed ? "flex-row items-stretch" : "flex-col",
         selected ? "border-zinc-950 ring-2 ring-zinc-950/10" : "border-zinc-200",
         className,
       )}
-      style={{ width: size.width, height: size.height, ...style }}
+      style={{ width: geometry.width, height: geometry.height, ...style }}
       {...props}
     >
       <div
@@ -156,29 +160,26 @@ export function GraphNode({
           "shrink-0 overflow-hidden",
           // Drag surfaces take touch drags and never start text selection (#46).
           !readOnly && "touch-none select-none",
-          inlineMinimized
-            ? "relative z-10 flex min-w-0 flex-1 items-center rounded-lg px-2 py-1.5"
-            : "rounded-t-lg px-3 py-2",
-          !minimized && "border-b",
+          collapsed
+            ? "relative z-10 flex min-w-0 flex-1 items-center rounded-lg px-2 py-1"
+            : "rounded-t-lg border-b px-3 py-2",
           getGraphNodeToneClasses(statusTone),
         )}
         style={
-          inlineMinimized
-            ? { height: size.height }
+          collapsed
+            ? undefined
             : {
                 // The node's 1px top border is part of the modelled header height, so the port
-                // rows start exactly where `getGraphNodePortCenterOffset` places them (#47).
-                minHeight: minimized
-                  ? graphNodeMinimizedHeaderHeight
-                  : getGraphNodeHeaderHeight(resolvedNode) - graphNodeBorderWidth,
+                // rows start exactly where the geometry model places them (#47). A fixed height
+                // keeps taller header content from shifting the rows (#48).
+                height: geometry.headerHeight - graphNodeBorderWidth,
               }
         }
       >
         <div
           className={cn(
             "flex justify-between gap-3",
-            minimized ? "items-center" : "items-start",
-            inlineMinimized && "w-full min-w-0",
+            collapsed ? "w-full min-w-0 items-center" : "items-start",
           )}
         >
           {titleContent !== undefined ? (
@@ -207,14 +208,14 @@ export function GraphNode({
                 </div>
               </button>
               {/* Outside the button, so its accessible name stays the node label. */}
-              {getGraphNodePackageLabel(resolvedNode) && !inlineMinimized ? (
+              {getGraphNodePackageLabel(resolvedNode) && !collapsed ? (
                 <div className="mt-0.5 truncate text-[11px] font-medium text-zinc-600">
                   {getGraphNodePackageLabel(resolvedNode)}
                 </div>
               ) : null}
             </div>
           )}
-          {minimized && minimizedContent ? (
+          {collapsed && minimizedContent ? (
             <div
               data-slot="graph-node-minimized-content"
               data-graph-node-drag="none"
@@ -224,7 +225,7 @@ export function GraphNode({
             </div>
           ) : null}
           <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
-            {chip && !minimized ? (
+            {chip && !collapsed ? (
               <span
                 data-slot="graph-node-category"
                 className="rounded bg-white/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600"
@@ -243,11 +244,13 @@ export function GraphNode({
                 )}
               />
             ) : null}
-            <GraphNodeMinimizeButton
-              node={resolvedNode}
-              minimized={minimized}
-              onMinimizedChange={changeMinimized}
-            />
+            {minimizable ? (
+              <GraphNodeMinimizeButton
+                node={resolvedNode}
+                minimized={collapsed}
+                onMinimizedChange={changeMinimized}
+              />
+            ) : null}
             <GraphNodeMenu
               node={resolvedNode}
               items={menuItems}
@@ -256,19 +259,19 @@ export function GraphNode({
             />
           </div>
         </div>
-        {resolvedNode.description && !compact && !minimized ? (
+        {resolvedNode.description && !collapsed ? (
           <p className="mt-2 line-clamp-4 text-xs leading-5 text-zinc-600">
             {resolvedNode.description}
           </p>
         ) : null}
       </div>
-      {body && bodyHeight > 0 && !minimized ? (
+      {body && bodyHeight > 0 && !collapsed ? (
         <GraphNodeBody height={bodyHeight}>{body}</GraphNodeBody>
       ) : null}
-      {minimized ? (
+      {collapsed ? (
         <GraphNodeMinimizedPorts
           node={resolvedNode}
-          layout={minimizedLayout}
+          geometry={geometry}
           inputDisabled={inputDisabled}
           outputDisabled={outputDisabled || readOnly}
           onInputClick={onInputClick}

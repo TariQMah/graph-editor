@@ -259,6 +259,21 @@ Expanded nodes render one compact row per port: `graphEditorNodePortRowHeight` (
 `getGraphEditorNodePortCenterOffset` use the same values as the rendered rows, so edges, snapping
 and bounds match the anchors drawn on the node edge.
 
+Every node has one of three presentations (`getGraphEditorNodePresentation`), and
+`getGraphEditorNodeGeometry(node, options)` returns its complete deterministic geometry: size,
+header and body heights, and an anchor (`x`, `y` from the node's top-left) for every port.
+Rendering, edges, snapping, hit testing, selection bounds and the minimap all read it.
+
+- `default`: header, optional composed body and one row per port.
+- `compact` (`variant: "compact"`): an intrinsically small node, one fixed 240×48 line with its
+  label and a one-line port summary. It has no description, body, category chip, menu or
+  minimize control. Every port is an edge anchor, and each side spreads its anchors evenly over
+  the line. `minimized` has no effect on a compact node.
+- `minimized` (`minimized: true`): a temporary collapsed form of a normal node, one stable
+  230×36 line (`nodeWidth` can widen it) with the label, optional minimized content and the
+  controls. Its ports are edge anchors laid out exactly like a compact node's, so every
+  connection keeps its endpoint, and restoring returns the identical `default` geometry.
+
 ### Serialization
 
 ```ts
