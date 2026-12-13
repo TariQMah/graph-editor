@@ -37,7 +37,6 @@ import {
   graphNodeSizeFallback,
   isGraphCanvasEditableTarget,
   isGraphCanvasInteractiveTarget,
-  isGraphNodeControlEvent,
   measureGraphCanvasPortPoints,
   nudgeGraphCanvasNodes,
   orderedGraphCanvasNodeIds,
@@ -57,7 +56,7 @@ import {
   type GraphCanvasSelection,
   type MarqueeState,
 } from "../index-core";
-import { getGraphNodeSize } from "../../nodes";
+import { getGraphNodeSize, isGraphNodeContentTarget, isGraphNodeDragTarget } from "../../nodes";
 import {
   boundsIntersect,
   createGraphCanvasEdgeIndexTracker,
@@ -993,11 +992,13 @@ export function GraphCanvas({
       node: GraphCanvasNodeData,
     ) => {
       interaction.setKeyboardTarget(null);
+      // Selection follows any press on the node; only a declared drag surface starts a drag
+      // (#46), so body controls focus, toggle and select text without moving the node.
       selectNodeFromPointer(node, event);
       if (
         readOnly ||
         (event.button !== 0 && event.button !== undefined) ||
-        isGraphNodeControlEvent(event.target)
+        !isGraphNodeDragTarget(event.target)
       ) {
         return;
       }
@@ -1322,7 +1323,9 @@ export function GraphCanvas({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (isGraphCanvasEditableTarget(event.target)) {
+    // Consumer content inside a node (body, title, port or minimized content) owns its keys, like
+    // an editable field: Delete or Shift+Arrow on a body button never deletes or moves the node.
+    if (isGraphCanvasEditableTarget(event.target) || isGraphNodeContentTarget(event.target)) {
       return;
     }
 
@@ -1537,6 +1540,11 @@ export function GraphCanvas({
           finishSurfaceGesture();
         }}
         onPointerLeave={() => {
+          finishNodeDrag();
+          finishSurfaceGesture();
+        }}
+        // A touch the browser takes over (scroll, pinch) ends the gesture like a release.
+        onPointerCancel={() => {
           finishNodeDrag();
           finishSurfaceGesture();
         }}

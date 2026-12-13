@@ -98,11 +98,14 @@ export function GraphNode({
     return (
       <div
         data-slot="workflow-node"
+        data-graph-node-drag="handle"
         data-compact="true"
         data-selected={selected ? "true" : undefined}
         data-status={resolvedNode.status}
         className={cn(
           "relative overflow-visible rounded-lg border bg-white text-left shadow-sm transition-colors",
+          // Drag surfaces take touch drags and never start text selection (#46).
+          !readOnly && "touch-none select-none",
           selected ? "border-zinc-950 ring-2 ring-zinc-950/10" : "border-zinc-200",
           className,
         )}
@@ -130,6 +133,7 @@ export function GraphNode({
   return (
     <div
       data-slot="workflow-node"
+      data-graph-node-drag="handle"
       data-minimized={minimized ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-status={resolvedNode.status}
@@ -145,8 +149,11 @@ export function GraphNode({
     >
       <div
         data-slot="workflow-node-header"
+        data-graph-node-drag="handle"
         className={cn(
           "shrink-0 overflow-hidden",
+          // Drag surfaces take touch drags and never start text selection (#46).
+          !readOnly && "touch-none select-none",
           inlineMinimized
             ? "relative z-10 flex min-w-0 flex-1 items-center rounded-lg px-2 py-1.5"
             : "rounded-t-lg px-3 py-2",
@@ -171,7 +178,11 @@ export function GraphNode({
           )}
         >
           {titleContent !== undefined ? (
-            <div data-slot="graph-node-title" className="min-w-0 flex-1">
+            <div
+              data-slot="graph-node-title"
+              data-graph-node-drag="none"
+              className="min-w-0 flex-1 select-text"
+            >
               {titleContent}
             </div>
           ) : (
@@ -179,6 +190,7 @@ export function GraphNode({
               <button
                 type="button"
                 data-slot="workflow-node-select"
+                data-graph-node-drag="handle"
                 aria-label={resolvedNode.label}
                 className="block w-full min-w-0 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 onClick={(event) => {
@@ -199,7 +211,11 @@ export function GraphNode({
             </div>
           )}
           {minimized && minimizedContent ? (
-            <div data-slot="graph-node-minimized-content" className="min-w-0 shrink-0">
+            <div
+              data-slot="graph-node-minimized-content"
+              data-graph-node-drag="none"
+              className="min-w-0 shrink-0 select-text"
+            >
               {minimizedContent}
             </div>
           ) : null}
@@ -262,9 +278,11 @@ export function GraphNode({
       ) : (
         <div
           data-slot="workflow-node-ports"
+          data-graph-node-drag="handle"
           data-port-layout={portLayout}
           className={cn(
             "grid min-h-0 flex-1 gap-3 px-0 py-3 text-xs",
+            !readOnly && "touch-none select-none",
             portLayout === "duplex" ? "grid-cols-2" : "grid-cols-1",
           )}
         >

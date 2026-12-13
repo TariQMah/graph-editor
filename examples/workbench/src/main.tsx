@@ -14,6 +14,7 @@ import {
 
 import {
   GraphCanvas,
+  GraphNodeDragHandle,
   GraphWorkbench,
   createGraphCanvasWorkCounters,
   createGraphEditorRuntime,
@@ -445,6 +446,7 @@ function ComposedNodeBodyFixture() {
   ]);
   const [edges, setEdges] = React.useState<GraphCanvasEdge[]>([]);
   const [values, setValues] = React.useState<Record<string, string>>({ threshold: "0.5" });
+  const [controls, setControls] = React.useState({ enabled: true, mode: "above", resets: 0 });
 
   return (
     <main className="min-h-screen bg-background p-4 text-foreground">
@@ -452,6 +454,7 @@ function ComposedNodeBodyFixture() {
         {JSON.stringify({
           edges: edges.length,
           values,
+          controls,
           nodes: nodes.map(({ id, x, y, minimized }) => ({ id, x, y, minimized })),
         })}
       </output>
@@ -463,7 +466,7 @@ function ComposedNodeBodyFixture() {
         showMiniMap={false}
         showToolbar={false}
         surfaceHeight="32rem"
-        getNodeBodyHeight={(node) => (node.id === "threshold" ? 48 : 0)}
+        getNodeBodyHeight={(node) => (node.id === "threshold" ? 108 : 0)}
         renderMinimizedNodeContent={({ node, readOnly }) =>
           node.id === "threshold" ? (
             <input
@@ -479,19 +482,71 @@ function ComposedNodeBodyFixture() {
           ) : null
         }
         renderNodeBody={({ node, readOnly }) => (
-          <label className="flex items-center gap-2">
-            <span>Value</span>
-            <input
-              aria-label={`${node.label} value`}
-              className="h-7 w-24 rounded border px-1"
-              disabled={readOnly}
-              value={values[node.id] ?? ""}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setValues((current) => ({ ...current, [node.id]: value }));
-              }}
-            />
-          </label>
+          // Plain controls: no event-propagation workarounds are needed (#46).
+          <div className="grid gap-1.5">
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2">
+                <span>Value</span>
+                <input
+                  aria-label={`${node.label} value`}
+                  className="h-7 w-24 rounded border px-1"
+                  disabled={readOnly}
+                  value={values[node.id] ?? ""}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setValues((current) => ({ ...current, [node.id]: value }));
+                  }}
+                />
+              </label>
+              <GraphNodeDragHandle
+                aria-label={`Move ${node.label}`}
+                className="ml-auto rounded px-1.5 text-zinc-500"
+              >
+                ⠿
+              </GraphNodeDragHandle>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  aria-label={`${node.label} enabled`}
+                  disabled={readOnly}
+                  checked={controls.enabled}
+                  onChange={(event) => {
+                    const enabled = event.currentTarget.checked;
+                    setControls((current) => ({ ...current, enabled }));
+                  }}
+                />
+                <span>Enabled</span>
+              </label>
+              <select
+                aria-label={`${node.label} mode`}
+                className="h-6 rounded border px-1"
+                disabled={readOnly}
+                value={controls.mode}
+                onChange={(event) => {
+                  const mode = event.currentTarget.value;
+                  setControls((current) => ({ ...current, mode }));
+                }}
+              >
+                <option value="above">above</option>
+                <option value="below">below</option>
+              </select>
+              <button
+                type="button"
+                className="h-6 rounded border px-1.5"
+                disabled={readOnly}
+                onClick={() =>
+                  setControls((current) => ({ ...current, resets: current.resets + 1 }))
+                }
+              >
+                Reset
+              </button>
+            </div>
+            <p data-testid="threshold-note" className="truncate text-zinc-600">
+              Fires when the value crosses the threshold.
+            </p>
+          </div>
         )}
       />
     </main>

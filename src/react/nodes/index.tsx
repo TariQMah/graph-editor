@@ -31,3 +31,15 @@ export { GraphNodeMinimizedPorts } from "./components/GraphNodeMinimizedPorts";
 export { GraphNodeMinimizedPortStack } from "./components/GraphNodeMinimizedPortStack";
 export { GraphNodePortColumn } from "./components/GraphNodePortColumn";
 export { GraphNodePortAnchor } from "./components/GraphNodePortAnchor";
+export {
+  GraphNodeDragHandle,
+  type GraphNodeDragHandleProps,
+} from "./components/GraphNodeDragHandle";
+export {
+  getGraphNodeDragOwnership,
+  graphNodeDragAttribute,
+  graphNodeInteractiveSelector,
+  isGraphNodeContentTarget,
+  isGraphNodeDragTarget,
+  type GraphNodeDragOwnership,
+} from "./drag-ownership";

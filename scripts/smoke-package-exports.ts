@@ -15,6 +15,8 @@ const modules = [
     exports: [
       "GraphCanvas",
       "GraphNode",
+      "GraphNodeDragHandle",
+      "getGraphNodeDragOwnership",
       "GraphWorkbenchHotkeySettings",
       "connectGraphEditorNodes",
       "createGraphEditorDocumentContext",
@@ -52,6 +54,8 @@ const modules = [
       "createGraphCanvasWorkCounters",
       "describeGraphCanvasConnectionRejection",
       "GraphNode",
+      "GraphNodeDragHandle",
+      "getGraphNodeDragOwnership",
       "GraphWorkbench",
       "GraphWorkbenchContextPad",
       "GraphWorkbenchHotkeySettings",

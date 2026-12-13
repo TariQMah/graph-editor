@@ -20,6 +20,13 @@
 
 ## Added
 
+- Explicit node drag ownership (#46, part of #44). A press starts a node drag only on a declared drag surface, so composed node content needs no event-propagation workarounds.
+  - The contract is the `data-graph-node-drag` attribute: the nearest `"handle"` or `"none"` marker wins. Interactive elements count as `"none"` even inside a surface, unless they carry `"handle"` themselves. These include native form controls, buttons, links, labels, editable content and ARIA widget roles. The node shell, header, default title button and port area are surfaces. The body, title, port and minimized content slots are not.
+  - New `GraphNodeDragHandle` component. It declares an extra surface inside consumer content, such as a grip in a body.
+  - New exports from `/react` and the root: `GraphNodeDragHandle`, `getGraphNodeDragOwnership`, `isGraphNodeDragTarget`, `isGraphNodeContentTarget`, `graphNodeDragAttribute` and `graphNodeInteractiveSelector`, plus the `GraphNodeDragHandleProps` and `GraphNodeDragOwnership` types.
+  - On editable canvases, drag surfaces set `touch-action: none` and `user-select: none`. Touch drags therefore reach the canvas, and dragging a node by its header no longer selects text across the page. A `pointercancel` ends the gesture like a release.
+  - **Behavior change:** graph shortcuts (Delete, arrow navigation, Shift+Arrow nudging, Escape) now ignore keys pressed on consumer content inside a node, not only on editable fields. For example, Delete on a focused body button no longer deletes the node. Keys pressed on node chrome, such as the title button or a port, still work.
+
 - Connection rejection diagnostics (#41, part of #32). When `isConnectionValid` refuses a connection, `GraphCanvas` now tells the user why. It doesn't add a second validator: the canvas shows exactly what the checker returned.
   - A polite, atomic status region (`data-slot="workflow-builder-connection-status"`, `role="status"`) shows and announces a sentence such as "Cannot connect B Out to A In: it would create a cycle." The region is always mounted and sticks to the canvas's top-left corner. A repeated rejection is reinserted, so assistive technology announces it again. The next connection attempt, Escape, or a successful connection clears it. The message element has `data-reason`, `data-operation` (`create`/`rewire`) and `data-input` (`pointer`/`keyboard`).
   - While a drag hovers a refusing port, the same sentence appears next to the pointer (`data-slot="workflow-builder-connection-hint"`, `aria-hidden`). Off a port, the preview goes back to neutral and no longer keeps the last port's verdict.
