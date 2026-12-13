@@ -81,14 +81,14 @@ export function createGraphWorkbenchActions<
       id: "undo",
       label: "Undo",
       shortcut: getGraphWorkbenchShortcutLabel("undo"),
-      disabled: !canUndo,
+      disabled: readOnly || !canUndo,
       run: actions.undo,
     },
     {
       id: "redo",
       label: "Redo",
       shortcut: getGraphWorkbenchShortcutLabel("redo"),
-      disabled: !canRedo,
+      disabled: readOnly || !canRedo,
       run: actions.redo,
     },
     {
