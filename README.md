@@ -492,6 +492,26 @@ and geometry:
   exported slot component, alongside `GraphNodeMenu`, `GraphNodeMinimizeButton`,
   `GraphNodePortColumn` and `GraphNodeMinimizedPorts`.
 
+#### Node chrome, focus and connection targets
+
+- A node's face keeps only what changes the next action: its label, category chip, and a status
+  dot for a non-idle status. Secondary actions live in one action surface
+  (`GraphNodeActions`, `data-slot="graph-node-actions"`): `renderNodeActions(context)` content
+  (`GraphNode` `actions`), the minimize control and the menu. The surface shows while the node is
+  hovered, keyboard-focused or selected, or its menu is open, and always on touch screens. It
+  stays in the tab order otherwise, so Tab from the title reaches every action and reveals it. A
+  node without menu items renders no menu trigger.
+- Selection is the node's dark border and halo (`data-selected`). Keyboard focus anywhere in the
+  node is a separate, offset sky outline, so either state is visible without the other.
+- During a connection gesture (a pointer drag, an output activated by keyboard, or an edge
+  rewire), `GraphCanvas` classifies every candidate port with `isConnectionValid`, the same
+  checker a drop uses. Ports and node shells carry `data-connection-target`: `origin` for the fixed
+  end, `compatible` (emphasized dot and row) and `incompatible` (dimmed dot). An incompatible
+  port stays a target: its tooltip and accessible description carry the exact rejection sentence,
+  and activating or hovering it reports the same rejection. `getGraphCanvasConnectionTargets`
+  computes the states headlessly, `GraphNode` renders them from `connectionTargets`, and
+  `renderPortContent` receives the port's `connectionTarget`.
+
 #### Node drag ownership
 
 Only declared drag surfaces move a node, so consumers compose ordinary controls without stopping

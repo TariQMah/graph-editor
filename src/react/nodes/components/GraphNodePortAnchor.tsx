@@ -7,9 +7,12 @@ import { graphEditorNodePortRowHeight } from "../../../node-metrics";
 import {
   formatGraphNodePortKind,
   getGraphNodePortColor,
+  getGraphNodePortConnectionDescription,
+  getGraphNodePortConnectionDotClassName,
   getGraphNodePortTypeLabel,
   type GraphNodeData,
   type GraphNodePort,
+  type GraphNodePortConnectionTarget,
 } from "../index-core";
 
 /**
@@ -30,11 +33,14 @@ export function GraphNodePortAnchor({
   onPointerUp,
   onPointerDown,
   getAriaLabel,
+  connectionTarget,
 }: {
   direction: "input" | "output";
   node: GraphNodeData;
   port?: GraphNodePort;
   disabled: boolean;
+  /** The port's state in the connection gesture in progress (#49). */
+  connectionTarget?: GraphNodePortConnectionTarget;
   onClick?: (port: GraphNodePort, node: GraphNodeData) => void;
   onPointerUp?: (
     port: GraphNodePort,
@@ -76,18 +82,22 @@ export function GraphNodePortAnchor({
     port.badge,
     port.required ? "required" : undefined,
     port.description,
+    getGraphNodePortConnectionDescription(connectionTarget),
   ]
     .filter(Boolean)
     .join(", ");
+  const connectionState = connectionTarget?.state;
 
   return (
     <div
       data-slot="workflow-node-port-frame"
       data-port-direction={direction}
       data-required={port.required ? "true" : undefined}
+      data-connection-target={connectionState}
       className={cn(
         "relative flex min-w-0 shrink-0 items-center gap-1.5 rounded-sm",
         "has-[button:enabled]:hover:bg-zinc-100/80",
+        connectionState === "compatible" && "bg-emerald-50",
         isInput ? "flex-row" : "flex-row-reverse",
       )}
       style={{ height: graphEditorNodePortRowHeight }}
@@ -131,13 +141,17 @@ export function GraphNodePortAnchor({
           className={cn(
             "absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(24,24,27,0.12)]",
             isInput ? "-left-1.5" : "-right-1.5",
+            getGraphNodePortConnectionDotClassName(connectionState),
           )}
           style={{ backgroundColor: color }}
           aria-hidden="true"
         />
         <span
           data-slot="workflow-node-port-label"
-          className="min-w-0 truncate text-xs font-medium leading-4 text-zinc-800"
+          className={cn(
+            "min-w-0 truncate text-xs font-medium leading-4",
+            connectionState === "incompatible" ? "text-zinc-600" : "text-zinc-800",
+          )}
         >
           {port.label}
         </span>

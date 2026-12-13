@@ -1,8 +1,7 @@
 "use client";
 
-import * as React from "react";
-
 import { cn } from "@moritzbrantner/ui";
+import * as React from "react";
 
 import { GraphNode, getGraphNodeBodyHeight, getGraphNodeSize } from "../../nodes";
 import { type GraphCanvasNodeProps, type GraphCanvasPort } from "../index-core";
@@ -27,6 +26,8 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
   getNodeMenuItems,
   nodeMenuLabel,
   renderNodeTitle,
+  renderNodeActions,
+  connectionTargets,
   onNodeSelect,
   onNodeMinimizedChange,
   onStartConnection,
@@ -121,6 +122,13 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
             : undefined
         }
         menuItems={getNodeMenuItems?.(node)}
+        actions={renderNodeActions?.({
+          node,
+          selected: !!selected,
+          readOnly: !!readOnly,
+          height: 0,
+        })}
+        connectionTargets={connectionTargets}
         {...(nodeMenuLabel === undefined ? {} : { menuLabel: nodeMenuLabel })}
         titleContent={renderNodeTitle?.({
           node,
@@ -138,6 +146,7 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
                   height: 0,
                   port: port as GraphCanvasPort,
                   direction,
+                  connectionTarget: connectionTargets?.[direction]?.[port.id],
                 })
             : undefined
         }

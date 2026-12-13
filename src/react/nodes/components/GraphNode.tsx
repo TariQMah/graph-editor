@@ -4,6 +4,7 @@ import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
 import {
+  getGraphNodeConnectionTargetState,
   getGraphNodeGeometry,
   getGraphNodePackageLabel,
   getGraphNodePortLayout,
@@ -12,6 +13,7 @@ import {
   getGraphNodeToneFromStatus,
   type GraphNodeProps,
 } from "../index-core";
+import { GraphNodeActions } from "./GraphNodeActions";
 import { GraphNodeBody } from "./GraphNodeBody";
 import { GraphNodeInline } from "./GraphNodeInline";
 import { GraphNodeMenu } from "./GraphNodeMenu";
@@ -21,6 +23,14 @@ import { GraphNodePortColumn } from "./GraphNodePortColumn";
 
 /** Width in pixels of the node shell's border (`border`). */
 const graphNodeBorderWidth = 1;
+
+/**
+ * Shared shell state styling (#49). Selection is the dark border and halo; keyboard focus anywhere
+ * in the node is a separate offset sky outline, so either state reads without the other. The
+ * `group/graph-node` name lets the action surface react to hover, focus and selection.
+ */
+const graphNodeShellStateClassName =
+  "group/graph-node has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-sky-600";
 
 export function GraphNode({
   node,
@@ -40,6 +50,8 @@ export function GraphNode({
   minimizedLayout: _minimizedLayout,
   menuItems = [],
   menuLabel = "Actions",
+  actions,
+  connectionTargets,
   onNodeSelect,
   onMinimizedChange,
   onMenuItemSelect,
@@ -88,6 +100,13 @@ export function GraphNode({
     ? (resolvedNode.eyebrow ?? resolvedNode.category ?? resolvedNode.kind)
     : resolvedNode.eyebrow;
   const portLayout = getGraphNodePortLayout(resolvedNode);
+  const connectionTargetState = getGraphNodeConnectionTargetState(connectionTargets);
+  // One action surface, rendered only when it has something to offer (#49).
+  const hasActions =
+    (actions !== undefined && actions !== null && actions !== false) ||
+    minimizable ||
+    menuItems.length > 0 ||
+    onMenuItemSelect !== undefined;
 
   const changeMinimized = (nextMinimized: boolean) => {
     if (node.minimized === undefined) {
@@ -104,11 +123,13 @@ export function GraphNode({
         data-compact="true"
         data-presentation="compact"
         data-selected={selected ? "true" : undefined}
+        data-connection-target={connectionTargetState}
         data-status={resolvedNode.status}
         className={cn(
           "relative overflow-visible rounded-lg border bg-white text-left shadow-sm transition-colors",
           // Drag surfaces take touch drags and never start text selection (#46).
           !readOnly && "touch-none select-none",
+          graphNodeShellStateClassName,
           selected ? "border-zinc-950 ring-2 ring-zinc-950/10" : "border-zinc-200",
           className,
         )}
@@ -129,6 +150,7 @@ export function GraphNode({
           onOutputPointerUp={onOutputPointerUp}
           getInputAriaLabel={getInputAriaLabel}
           getOutputAriaLabel={getOutputAriaLabel}
+          connectionTargets={connectionTargets}
         />
       </div>
     );
@@ -141,12 +163,14 @@ export function GraphNode({
       data-minimized={collapsed ? "true" : undefined}
       data-presentation={presentation}
       data-selected={selected ? "true" : undefined}
+      data-connection-target={connectionTargetState}
       data-status={resolvedNode.status}
       // Kept for consumers that read it; minimized nodes have only the one-line layout (#48).
       data-minimized-layout={collapsed ? "inline" : undefined}
       className={cn(
         "relative flex overflow-visible rounded-lg border bg-white text-left shadow-sm transition-colors",
         collapsed ? "flex-row items-stretch" : "flex-col",
+        graphNodeShellStateClassName,
         selected ? "border-zinc-950 ring-2 ring-zinc-950/10" : "border-zinc-200",
         className,
       )}
@@ -225,6 +249,25 @@ export function GraphNode({
             </div>
           ) : null}
           <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+            {/* Contextual actions sit inward of the persistent category and status. */}
+            {hasActions ? (
+              <GraphNodeActions>
+                {actions}
+                {minimizable ? (
+                  <GraphNodeMinimizeButton
+                    node={resolvedNode}
+                    minimized={collapsed}
+                    onMinimizedChange={changeMinimized}
+                  />
+                ) : null}
+                <GraphNodeMenu
+                  node={resolvedNode}
+                  items={menuItems}
+                  label={menuLabel}
+                  onItemSelect={onMenuItemSelect}
+                />
+              </GraphNodeActions>
+            ) : null}
             {chip && !collapsed ? (
               <span
                 data-slot="graph-node-category"
@@ -244,19 +287,6 @@ export function GraphNode({
                 )}
               />
             ) : null}
-            {minimizable ? (
-              <GraphNodeMinimizeButton
-                node={resolvedNode}
-                minimized={collapsed}
-                onMinimizedChange={changeMinimized}
-              />
-            ) : null}
-            <GraphNodeMenu
-              node={resolvedNode}
-              items={menuItems}
-              label={menuLabel}
-              onItemSelect={onMenuItemSelect}
-            />
           </div>
         </div>
         {resolvedNode.description && !collapsed ? (
@@ -281,6 +311,7 @@ export function GraphNode({
           onOutputPointerUp={onOutputPointerUp}
           getInputAriaLabel={getInputAriaLabel}
           getOutputAriaLabel={getOutputAriaLabel}
+          connectionTargets={connectionTargets}
         />
       ) : (
         <div
@@ -305,6 +336,7 @@ export function GraphNode({
               onClick={onInputClick}
               onPointerUp={onInputPointerUp}
               getAriaLabel={getInputAriaLabel}
+              connectionTargets={connectionTargets?.input}
             />
           ) : null}
           {portLayout !== "input-only" ? (
@@ -320,6 +352,7 @@ export function GraphNode({
               onPointerDown={onOutputPointerDown}
               onPointerUp={onOutputPointerUp}
               getAriaLabel={getOutputAriaLabel}
+              connectionTargets={connectionTargets?.output}
             />
           ) : null}
         </div>

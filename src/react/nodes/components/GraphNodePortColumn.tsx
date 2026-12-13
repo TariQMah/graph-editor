@@ -6,7 +6,11 @@ import {
   graphEditorNodePortColumnLabelHeight,
   graphEditorNodePortRowGap,
 } from "../../../node-metrics";
-import { type GraphNodeData, type GraphNodePort } from "../index-core";
+import {
+  type GraphNodeData,
+  type GraphNodePort,
+  type GraphNodePortConnectionTarget,
+} from "../index-core";
 import { GraphNodePortAnchor } from "./GraphNodePortAnchor";
 
 /**
@@ -25,6 +29,7 @@ export function GraphNodePortColumn({
   onPointerUp,
   onPointerDown,
   getAriaLabel,
+  connectionTargets,
 }: {
   title: string;
   direction: "input" | "output";
@@ -45,6 +50,8 @@ export function GraphNodePortColumn({
     event: React.PointerEvent<HTMLButtonElement>,
   ) => void;
   getAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
+  /** Connection-gesture states of `ports` by port id (#49). */
+  connectionTargets?: Readonly<Record<string, GraphNodePortConnectionTarget>>;
 }) {
   const isInput = direction === "input";
 
@@ -86,6 +93,7 @@ export function GraphNodePortColumn({
                 onPointerUp={onPointerUp}
                 onPointerDown={onPointerDown}
                 getAriaLabel={getAriaLabel}
+                connectionTarget={connectionTargets?.[port.id]}
               />
             );
             return content ? (

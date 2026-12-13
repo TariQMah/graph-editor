@@ -6,7 +6,11 @@ export {
   getGraphNodeBodyHeight,
   getGraphNodePortCenterOffset,
   getGraphNodeSize,
+  getGraphNodeConnectionTargetState,
   type GraphInputOnlyNodeData,
+  type GraphNodeConnectionTargets,
+  type GraphNodePortConnectionState,
+  type GraphNodePortConnectionTarget,
   type GraphInputOnlyNodeProps,
   type GraphNodeData,
   type GraphNodeLayoutOptions,
@@ -21,6 +25,7 @@ export {
 
 export { GraphNode } from "./components/GraphNode";
 export { GraphNodeBody, type GraphNodeBodyProps } from "./components/GraphNodeBody";
+export { GraphNodeActions, type GraphNodeActionsProps } from "./components/GraphNodeActions";
 export { GraphInputOnlyNode } from "./components/GraphInputOnlyNode";
 export { GraphOutputOnlyNode } from "./components/GraphOutputOnlyNode";
 export { GraphNodeMinimizeButton } from "./components/GraphNodeMinimizeButton";

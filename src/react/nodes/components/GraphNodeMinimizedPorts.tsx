@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import type { GraphEditorNodeGeometry } from "../../../node-metrics";
-import type { GraphNodeData, GraphNodePort } from "../index-core";
+import type { GraphNodeConnectionTargets, GraphNodeData, GraphNodePort } from "../index-core";
 import { GraphNodeMinimizedPortStack } from "./GraphNodeMinimizedPortStack";
 
 /**
@@ -24,6 +24,7 @@ export function GraphNodeMinimizedPorts({
   onOutputPointerUp,
   getInputAriaLabel,
   getOutputAriaLabel,
+  connectionTargets,
 }: {
   node: GraphNodeData;
   geometry: GraphEditorNodeGeometry;
@@ -49,6 +50,7 @@ export function GraphNodeMinimizedPorts({
   ) => void;
   getInputAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
   getOutputAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
+  connectionTargets?: GraphNodeConnectionTargets;
 }) {
   return (
     <div
@@ -65,6 +67,7 @@ export function GraphNodeMinimizedPorts({
         onClick={onInputClick}
         onPointerUp={onInputPointerUp}
         getAriaLabel={getInputAriaLabel}
+        connectionTargets={connectionTargets?.input}
       />
       <GraphNodeMinimizedPortStack
         direction="output"
@@ -76,6 +79,7 @@ export function GraphNodeMinimizedPorts({
         onPointerDown={onOutputPointerDown}
         onPointerUp={onOutputPointerUp}
         getAriaLabel={getOutputAriaLabel}
+        connectionTargets={connectionTargets?.output}
       />
     </div>
   );
