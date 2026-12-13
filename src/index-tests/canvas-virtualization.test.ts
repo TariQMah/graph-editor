@@ -154,7 +154,9 @@ describe("GraphCanvas node culling", () => {
   test("small documents render every node without a status", () => {
     const fixture = renderCanvas({ nodes: gridNodes(20) });
     expect(renderedNodeIds(fixture.container)).toHaveLength(20);
-    expect(fixture.container.querySelector('[role="status"]')).toBeNull();
+    expect(
+      fixture.container.querySelector('[data-slot="workflow-builder-render-status"]'),
+    ).toBeNull();
     expect(
       fixture.container
         .querySelector('[data-slot="workflow-builder-surface"]')
@@ -166,9 +168,9 @@ describe("GraphCanvas node culling", () => {
     const fixture = renderCanvas({ nodes: gridNodes(5000) });
     const ids = renderedNodeIds(fixture.container);
     expect(ids).toHaveLength(42);
-    expect(fixture.container.querySelector('[role="status"]')?.textContent).toBe(
-      "Showing 42 of 5,000 nodes",
-    );
+    expect(
+      fixture.container.querySelector('[data-slot="workflow-builder-render-status"]')?.textContent,
+    ).toBe("Showing 42 of 5,000 nodes");
     const surface = fixture.container.querySelector<HTMLElement>(
       '[data-slot="workflow-builder-surface"]',
     )!;

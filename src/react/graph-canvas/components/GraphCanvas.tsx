@@ -18,6 +18,7 @@ import {
   type GraphEditorSelectionState,
 } from "../../../core";
 import {
+  describeGraphCanvasConnectionRejection,
   getGraphCanvasConnectionValidity,
   getGraphCanvasEdgeStatusColor,
   getGraphCanvasKeyboardDirection,
@@ -41,7 +42,9 @@ import {
   nudgeGraphCanvasNodes,
   orderedGraphCanvasNodeIds,
   type GraphCanvasConnection,
+  type GraphCanvasConnectionAttemptInput,
   type GraphCanvasConnectionDrag,
+  type GraphCanvasConnectionRejection,
   type GraphCanvasDisconnectReason,
   type GraphCanvasEdge,
   type GraphCanvasGroup,
@@ -76,6 +79,7 @@ import {
 import { GraphCanvasEdgeHandle } from "./GraphCanvasEdgeHandle";
 import {
   GraphCanvasConnectionPreview,
+  GraphCanvasConnectionRejectionHint,
   GraphCanvasMarqueeOverlay,
   GraphCanvasViewportLayer,
   useGraphCanvasInteractionSelector,
@@ -134,6 +138,9 @@ export function GraphCanvas({
   onConnectionCreate,
   onConnectionRewire,
   onConnectionDelete,
+  onConnectionReject,
+  getConnectionRejectionMessage,
+  showConnectionRejectionStatus = true,
   isCancelKeyboardEvent,
   getKeyboardNavigationDirection,
   minZoom = 0.5,
@@ -185,6 +192,14 @@ export function GraphCanvas({
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const surfaceRef = React.useRef<HTMLDivElement>(null);
   const suppressNextPortClickRef = React.useRef(false);
+  // The last refused connection attempt, shown in the status region until the next attempt. The
+  // id rekeys the message so a repeated identical rejection is announced again.
+  const [connectionRejection, setConnectionRejection] = React.useState<{
+    id: number;
+    rejection: GraphCanvasConnectionRejection;
+  } | null>(null);
+  const connectionRejectionIdRef = React.useRef(0);
+  const clearConnectionRejection = React.useCallback(() => setConnectionRejection(null), []);
   // Diagnostics sink; read through a ref so passing one never re-runs memos.
   const workRef = React.useRef(workCounters);
   workRef.current = workCounters;
@@ -695,13 +710,55 @@ export function GraphCanvas({
     [edges, isConnectionValid, nodes],
   );
 
+  // The checker's verdict is surfaced as-is; the canvas never re-validates or reinterprets it.
+  const formatConnectionRejection = React.useCallback(
+    (rejection: Omit<GraphCanvasConnectionRejection, "message">) =>
+      getConnectionRejectionMessage?.(rejection) ??
+      describeGraphCanvasConnectionRejection({
+        nodes: nodeById,
+        connection: rejection.connection,
+        validity: rejection.validity,
+      }),
+    [getConnectionRejectionMessage, nodeById],
+  );
+
+  const reportConnectionRejection = React.useCallback(
+    (rejection: Omit<GraphCanvasConnectionRejection, "message">) => {
+      const nextRejection = { ...rejection, message: formatConnectionRejection(rejection) };
+      connectionRejectionIdRef.current += 1;
+      setConnectionRejection({ id: connectionRejectionIdRef.current, rejection: nextRejection });
+      onConnectionReject?.(nextRejection);
+    },
+    [formatConnectionRejection, onConnectionReject],
+  );
+
+  // The hover preview of the same verdict, worded exactly like the rejection a drop would report.
+  const describeConnectionDragRejection = React.useCallback(
+    (drag: GraphCanvasConnectionDrag) => {
+      const validity = drag.targetValidity;
+      if (!drag.targetNodeId || !drag.targetPortId || !validity || validity.valid) {
+        return null;
+      }
+      return formatConnectionRejection({
+        operation: drag.type === "new" ? "create" : "rewire",
+        input: "pointer",
+        connection: getGraphCanvasDragConnection(drag, drag.targetNodeId, drag.targetPortId),
+        ...(drag.type === "new" ? {} : { edgeId: drag.edge.id }),
+        validity,
+      });
+    },
+    [formatConnectionRejection],
+  );
+
   const addConnection = React.useCallback(
-    (connection: GraphCanvasConnection) => {
+    (connection: GraphCanvasConnection, input: GraphCanvasConnectionAttemptInput) => {
       const validity = getConnectionValidity(connection);
 
       if (!validity.valid) {
+        reportConnectionRejection({ operation: "create", input, connection, validity });
         return false;
       }
+      clearConnectionRejection();
 
       const handled =
         onConnectionCreate?.(connection) === true || onConnectionComplete?.(connection) === true;
@@ -716,16 +773,36 @@ export function GraphCanvas({
       }
       return true;
     },
-    [edges, getConnectionValidity, onConnectionComplete, onConnectionCreate, onEdgesChange],
+    [
+      clearConnectionRejection,
+      edges,
+      getConnectionValidity,
+      onConnectionComplete,
+      onConnectionCreate,
+      onEdgesChange,
+      reportConnectionRejection,
+    ],
   );
 
   const rewireConnection = React.useCallback(
-    (edge: GraphCanvasEdge, connection: GraphCanvasConnection) => {
+    (
+      edge: GraphCanvasEdge,
+      connection: GraphCanvasConnection,
+      input: GraphCanvasConnectionAttemptInput,
+    ) => {
       const validity = getConnectionValidity(connection, edge.id);
 
       if (!validity.valid) {
+        reportConnectionRejection({
+          operation: "rewire",
+          input,
+          connection,
+          edgeId: edge.id,
+          validity,
+        });
         return false;
       }
+      clearConnectionRejection();
 
       const nextEdge = { ...edge, ...connection };
       const handled = onConnectionRewire?.(edge, connection) === true;
@@ -743,12 +820,14 @@ export function GraphCanvas({
       return true;
     },
     [
+      clearConnectionRejection,
       commitSelectionState,
       edges,
       getConnectionValidity,
       onConnectionDisconnect,
       onConnectionRewire,
       onEdgesChange,
+      reportConnectionRejection,
     ],
   );
 
@@ -808,32 +887,12 @@ export function GraphCanvas({
     const portId = portElement?.dataset.portId;
 
     if (!nodeId || !portId) {
-      return {};
+      // Off a port the preview is neutral again, so a stale verdict never lingers.
+      return { targetValid: undefined, targetValidity: undefined };
     }
 
-    const connection =
-      drag.type === "new"
-        ? {
-            sourceNodeId: drag.sourceNodeId,
-            sourcePortId: drag.sourcePortId,
-            targetNodeId: nodeId,
-            targetPortId: portId,
-          }
-        : drag.type === "rewire-target"
-          ? {
-              sourceNodeId: drag.edge.sourceNodeId,
-              sourcePortId: drag.edge.sourcePortId,
-              targetNodeId: nodeId,
-              targetPortId: portId,
-            }
-          : {
-              sourceNodeId: nodeId,
-              sourcePortId: portId,
-              targetNodeId: drag.edge.targetNodeId,
-              targetPortId: drag.edge.targetPortId,
-            };
     const validity = getConnectionValidity(
-      connection,
+      getGraphCanvasDragConnection(drag, nodeId, portId),
       drag.type === "new" ? undefined : drag.edge.id,
     );
 
@@ -841,6 +900,7 @@ export function GraphCanvas({
       targetNodeId: nodeId,
       targetPortId: portId,
       targetValid: validity.valid,
+      targetValidity: validity,
     };
   };
 
@@ -1080,20 +1140,30 @@ export function GraphCanvas({
 
   const completeConnection = React.useCallback(
     (targetNodeId: string, targetPortId: string) => {
-      if (!pendingConnection || readOnly) {
+      // Event-time read: a pointer drop that just completed already cleared the pending source, so
+      // the click that follows it is not a second (keyboard) attempt.
+      const pending = interaction.getState().connection.pending;
+      if (!pending || readOnly) {
         return;
       }
 
-      addConnection({
-        sourceNodeId: pendingConnection.sourceNodeId,
-        sourcePortId: pendingConnection.sourcePortId,
-        targetNodeId,
-        targetPortId,
-      });
+      const connected = addConnection(
+        {
+          sourceNodeId: pending.sourceNodeId,
+          sourcePortId: pending.sourcePortId,
+          targetNodeId,
+          targetPortId,
+        },
+        "keyboard",
+      );
 
-      interaction.setPendingConnection(null);
+      // A refused attempt keeps the source pending, so inputs stay enabled, focus stays on the
+      // refusing port, and the user can pick another target or press Escape.
+      if (connected) {
+        interaction.setPendingConnection(null);
+      }
     },
-    [addConnection, interaction, pendingConnection, readOnly],
+    [addConnection, interaction, readOnly],
   );
 
   // Reads the drag at event time, so its identity (passed to every node) survives pointer moves.
@@ -1105,35 +1175,46 @@ export function GraphCanvas({
       }
 
       if (connectionDrag.type === "new" && direction === "input") {
-        const completed = addConnection({
-          sourceNodeId: connectionDrag.sourceNodeId,
-          sourcePortId: connectionDrag.sourcePortId,
-          targetNodeId: nodeId,
-          targetPortId: portId,
-        });
+        const completed = addConnection(
+          {
+            sourceNodeId: connectionDrag.sourceNodeId,
+            sourcePortId: connectionDrag.sourcePortId,
+            targetNodeId: nodeId,
+            targetPortId: portId,
+          },
+          "pointer",
+        );
         interaction.clearConnection();
         suppressNextPortClickRef.current = true;
         return completed;
       }
 
       if (connectionDrag.type === "rewire-target" && direction === "input") {
-        const completed = rewireConnection(connectionDrag.edge, {
-          sourceNodeId: connectionDrag.edge.sourceNodeId,
-          sourcePortId: connectionDrag.edge.sourcePortId,
-          targetNodeId: nodeId,
-          targetPortId: portId,
-        });
+        const completed = rewireConnection(
+          connectionDrag.edge,
+          {
+            sourceNodeId: connectionDrag.edge.sourceNodeId,
+            sourcePortId: connectionDrag.edge.sourcePortId,
+            targetNodeId: nodeId,
+            targetPortId: portId,
+          },
+          "pointer",
+        );
         interaction.clearConnection();
         return completed;
       }
 
       if (connectionDrag.type === "rewire-source" && direction === "output") {
-        const completed = rewireConnection(connectionDrag.edge, {
-          sourceNodeId: nodeId,
-          sourcePortId: portId,
-          targetNodeId: connectionDrag.edge.targetNodeId,
-          targetPortId: connectionDrag.edge.targetPortId,
-        });
+        const completed = rewireConnection(
+          connectionDrag.edge,
+          {
+            sourceNodeId: nodeId,
+            sourcePortId: portId,
+            targetNodeId: connectionDrag.edge.targetNodeId,
+            targetPortId: connectionDrag.edge.targetPortId,
+          },
+          "pointer",
+        );
         interaction.clearConnection();
         return completed;
       }
@@ -1255,6 +1336,7 @@ export function GraphCanvas({
         onConnectionCancel?.();
       }
       interaction.cancelGestures();
+      clearConnectionRejection();
       commitSelectionState(clearGraphEditorSelection());
       return;
     }
@@ -1325,10 +1407,11 @@ export function GraphCanvas({
       ) {
         return;
       }
+      clearConnectionRejection();
       interaction.setPendingConnection(nextConnection);
       onConnectionStart?.(nextConnection);
     },
-    [interaction, onConnectionStart, pendingConnection],
+    [clearConnectionRejection, interaction, onConnectionStart, pendingConnection],
   );
 
   const handleInputPointerUp = React.useCallback(
@@ -1356,6 +1439,7 @@ export function GraphCanvas({
       );
       const nextConnection = { sourceNodeId: nodeId, sourcePortId: portId };
       onConnectionStart?.(nextConnection);
+      clearConnectionRejection();
       interaction.beginConnectionDrag(
         {
           type: "new",
@@ -1368,7 +1452,7 @@ export function GraphCanvas({
         nextConnection,
       );
     },
-    [interaction, onConnectionStart, readOnly],
+    [clearConnectionRejection, interaction, onConnectionStart, readOnly],
   );
 
   const handleOutputPointerUp = React.useCallback(
@@ -1482,6 +1566,30 @@ export function GraphCanvas({
           finishSurfaceGesture();
         }}
       >
+        {/* Mounted up front, so assistive technology announces each rejection as it is inserted.
+            It sticks to the visible top-left corner and takes no layout space. */}
+        {showConnectionRejectionStatus ? (
+          <div
+            data-slot="workflow-builder-connection-status"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="pointer-events-none sticky top-3 left-3 z-20 h-0 w-0 overflow-visible"
+          >
+            {connectionRejection ? (
+              <p
+                key={connectionRejection.id}
+                data-slot="workflow-builder-connection-rejection"
+                data-reason={connectionRejection.rejection.validity.reason ?? "rejected"}
+                data-operation={connectionRejection.rejection.operation}
+                data-input={connectionRejection.rejection.input}
+                className="absolute top-0 left-0 m-0 w-max max-w-[min(36rem,80vw)] rounded-md border border-l-4 border-destructive bg-background px-3 py-1.5 text-xs text-foreground shadow-sm"
+              >
+                {connectionRejection.rejection.message}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <GraphCanvasViewportLayer
           ref={viewportRef}
           controller={interaction}
@@ -1645,6 +1753,7 @@ export function GraphCanvas({
                             viewportRef.current,
                             currentZoom,
                           );
+                          clearConnectionRejection();
                           interaction.beginConnectionDrag({
                             type: "rewire-source",
                             edge,
@@ -1664,6 +1773,7 @@ export function GraphCanvas({
                             viewportRef.current,
                             currentZoom,
                           );
+                          clearConnectionRejection();
                           interaction.beginConnectionDrag({
                             type: "rewire-target",
                             edge,
@@ -1718,6 +1828,11 @@ export function GraphCanvas({
             />
           ))}
           <GraphCanvasMarqueeOverlay controller={interaction} zIndex={nodeLayerIndex.size + 2} />
+          <GraphCanvasConnectionRejectionHint
+            controller={interaction}
+            describe={describeConnectionDragRejection}
+            zIndex={nodeLayerIndex.size + 3}
+          />
         </GraphCanvasViewportLayer>
         {renderPlan.culling ? (
           <div
@@ -1771,6 +1886,36 @@ function getGraphCanvasMarqueeEdgeAndGroupItems(
       bounds: group.bounds,
     })),
   ];
+}
+
+/** The connection a drag would make if dropped on `nodeId`/`portId`. */
+function getGraphCanvasDragConnection(
+  drag: GraphCanvasConnectionDrag,
+  nodeId: string,
+  portId: string,
+): GraphCanvasConnection {
+  if (drag.type === "new") {
+    return {
+      sourceNodeId: drag.sourceNodeId,
+      sourcePortId: drag.sourcePortId,
+      targetNodeId: nodeId,
+      targetPortId: portId,
+    };
+  }
+  if (drag.type === "rewire-target") {
+    return {
+      sourceNodeId: drag.edge.sourceNodeId,
+      sourcePortId: drag.edge.sourcePortId,
+      targetNodeId: nodeId,
+      targetPortId: portId,
+    };
+  }
+  return {
+    sourceNodeId: nodeId,
+    sourcePortId: portId,
+    targetNodeId: drag.edge.targetNodeId,
+    targetPortId: drag.edge.targetPortId,
+  };
 }
 
 /** Document order, with the primary selected node raised above every other node. */

@@ -2,6 +2,7 @@ export * from "./core/adapter";
 export * from "./core/bounds";
 export * from "./core/clipboard";
 export * from "./core/clipboard-types";
+export * from "./core/connection-diagnostics";
 export * from "./core/constants";
 export * from "./core/context";
 export * from "./core/document";

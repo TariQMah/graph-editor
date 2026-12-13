@@ -2,6 +2,7 @@ import type { GraphEditorSelectionState } from "../../core";
 import type {
   DragState,
   GraphCanvasConnectionDrag,
+  GraphCanvasConnectionValidity,
   GraphCanvasEdge,
   GraphCanvasNodeData,
   GraphCanvasPoint,
@@ -90,6 +91,7 @@ export type GraphCanvasConnectionDragCandidate = {
   targetNodeId?: string;
   targetPortId?: string;
   targetValid?: boolean;
+  targetValidity?: GraphCanvasConnectionValidity;
 };
 
 export type GraphCanvasInteractionStats = {

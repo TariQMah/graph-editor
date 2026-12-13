@@ -132,6 +132,12 @@ export type GraphEditorConnectionInvalidReason =
 export type GraphEditorConnectionValidity = {
   valid: boolean;
   reason?: GraphEditorConnectionInvalidReason;
+  /**
+   * Optional human-readable detail from the checker that produced this validity, such as a host
+   * `arePortsCompatible` explaining a domain type mismatch. Editors surface it verbatim instead of
+   * the built-in reason text and never interpret it.
+   */
+  message?: string;
 };
 
 export type GraphEditorDocumentDiagnosticCode =

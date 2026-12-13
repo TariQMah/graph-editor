@@ -20,6 +20,15 @@
 
 ## Added
 
+- Connection rejection diagnostics (#41, part of #32). When `isConnectionValid` refuses a connection, `GraphCanvas` now tells the user why. It doesn't add a second validator: the canvas shows exactly what the checker returned.
+  - A polite, atomic status region (`data-slot="workflow-builder-connection-status"`, `role="status"`) shows and announces a sentence such as "Cannot connect B Out to A In: it would create a cycle." The region is always mounted and sticks to the canvas's top-left corner. A repeated rejection is reinserted, so assistive technology announces it again. The next connection attempt, Escape, or a successful connection clears it. The message element has `data-reason`, `data-operation` (`create`/`rewire`) and `data-input` (`pointer`/`keyboard`).
+  - While a drag hovers a refusing port, the same sentence appears next to the pointer (`data-slot="workflow-builder-connection-hint"`, `aria-hidden`). Off a port, the preview goes back to neutral and no longer keeps the last port's verdict.
+  - Pointer drops and keyboard (Enter/click) attempts produce the same rejection. **Behavior change:** a refused keyboard attempt now keeps the source port pending, so the inputs stay enabled, focus stays on the refusing input, and the user can choose another target or press Escape. Before, the pending connection was dropped and focus was lost.
+  - New `GraphCanvas` props: `onConnectionReject(rejection)`, `getConnectionRejectionMessage(rejection)` for localized or domain wording, and `showConnectionRejectionStatus` (default `true`; pass `false` when the host announces rejections in its own live region). `GraphWorkbench` forwards `onConnectionReject` and `getConnectionRejectionMessage`.
+  - `GraphEditorConnectionValidity` takes an optional `message`. A host `arePortsCompatible` or `isConnectionValid` can return domain details, such as "Expected an image, received a number". The editor shows them verbatim and doesn't interpret them.
+  - New exports: from `/core` and the root, `describeGraphEditorConnectionRejection`, `graphEditorConnectionRejectionReasonText` and `graphEditorConnectionRejectionFallbackText`. From `/react` and the root, `describeGraphCanvasConnectionRejection` and the `GraphCanvasConnectionRejection` and `GraphCanvasConnectionAttemptInput` types.
+  - Browser coverage checks that port buttons' accessible names contain their visible text (axe `label-content-name-mismatch`, #59).
+
 - Pinned, group-aware, partial layout (#40, part of #32). `layoutGraphEditorDocument` still uses Dagre, and Dagre types stay internal. Without pins, groups or a selection, positions are unchanged; differential tests compare them with the previous implementation.
   - `pinnedNodeIds` keeps nodes at their exact position. Pinned nodes still take part in ranking, and the first pinned node in document order anchors the arrangement.
   - `nodeIds` arranges only a selection. Nodes outside it never move. By default (`avoidOverlaps: true`), arranged nodes move along the cross axis to keep `nodeSeparation` clearance from pinned nodes, nodes outside the selection, and groups whose members all stay fixed.
