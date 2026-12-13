@@ -1,8 +1,18 @@
-// oxlint-disable no-unused-vars
-import * as React from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
-
+import {
+  commitEditorSnapshotHistory,
+  createEditorSnapshotHistory,
+  redoEditorSnapshotHistory,
+  undoEditorSnapshotHistory,
+} from "@moenarch/editor-core/history";
+import {
+  createEditorEntitySelection,
+  getEditorSelectedEntityIds,
+} from "@moenarch/editor-core/selection";
+import { EditorJsonParseError, serializeEditorDocument } from "@moenarch/editor-core/serialization";
+import {
+  assertEditorDocumentAdapter,
+  assertEditorOperationLogAdapter,
+} from "@moenarch/editor-core/testing";
 import {
   GraphCanvas,
   GraphCanvasToolbar,
@@ -95,21 +105,11 @@ import {
   type GraphEditorPlugin,
   type GraphEditorSerializedOperation,
 } from "@moritzbrantner/graph-editor";
-import {
-  commitEditorSnapshotHistory,
-  createEditorSnapshotHistory,
-  redoEditorSnapshotHistory,
-  undoEditorSnapshotHistory,
-} from "@moenarch/editor-core/history";
-import { EditorJsonParseError, serializeEditorDocument } from "@moenarch/editor-core/serialization";
-import {
-  createEditorEntitySelection,
-  getEditorSelectedEntityIds,
-} from "@moenarch/editor-core/selection";
-import {
-  assertEditorDocumentAdapter,
-  assertEditorOperationLogAdapter,
-} from "@moenarch/editor-core/testing";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+// oxlint-disable no-unused-vars
+import * as React from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
 import { workbenchExamples } from "../../examples/workbench/src/workbench-examples";
 import {
   appendMetricTemplate,
@@ -208,5 +208,34 @@ describe("@moritzbrantner/graph-editor", () => {
     expect(next.document).toBe(runtime.document);
     expect(next.issues[0]?.message).toContain("target node is missing");
     expect(next.diagnostics).toEqual([]);
+  });
+
+  test("does not record an undo step for operations that change nothing", () => {
+    const runtime = createGraphEditorRuntime({
+      initialDocument: { nodes: [{ id: "node", label: "Node", x: 0, y: 0 }], edges: [] },
+      initialSelection: { nodeIds: ["node"], edgeIds: [] },
+    });
+
+    const unchangedLabel = applyGraphEditorOperation(
+      runtime,
+      createGraphEditorUpdateNodeOperation("node", { label: "Node" }),
+    );
+    const sameDocument = applyGraphEditorOperation(
+      runtime,
+      createGraphEditorReplaceDocumentOperation(structuredClone(runtime.document)),
+    );
+    expect(unchangedLabel.canUndo).toBe(false);
+    expect(sameDocument.canUndo).toBe(false);
+
+    const deselected = applyGraphEditorOperation(
+      runtime,
+      createGraphEditorUpdateNodeOperation(
+        "node",
+        { label: "Node" },
+        { selectionAfter: { nodeIds: [], edgeIds: [] } },
+      ),
+    );
+    expect(deselected.canUndo).toBe(true);
+    expect(undoGraphEditorRuntime(deselected).selection.nodeIds).toEqual(["node"]);
   });
 });
