@@ -129,6 +129,7 @@
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@xyflow/react": "13.0.3",
     "jsdom": "29.1.1",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",

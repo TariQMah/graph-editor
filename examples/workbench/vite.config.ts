@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -6,9 +7,18 @@ import { defineConfig } from "vite";
 
 const exampleDir = fileURLToPath(new URL("./", import.meta.url));
 const rootDir = path.resolve(exampleDir, "../..");
+const packageVersion = (packageJsonPath: string) =>
+  (JSON.parse(readFileSync(packageJsonPath, "utf8")) as { version: string }).version;
 
 export default defineConfig({
   plugins: [tailwindcss()],
+  // Exact installed versions shown on the React Flow comparison page (#56).
+  define: {
+    GRAPH_EDITOR_COMPARISON_VERSIONS: JSON.stringify({
+      graphEditor: packageVersion(path.join(rootDir, "package.json")),
+      reactFlow: packageVersion(path.join(rootDir, "node_modules/@xyflow/react/package.json")),
+    }),
+  },
   root: exampleDir,
   resolve: {
     alias: {
