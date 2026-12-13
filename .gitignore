@@ -8,3 +8,6 @@ playwright-report/
 storybook-static/
 *.tgz
 .source/
+.env
+.env.*
+!.env.example

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "registry": "coding-agent-conventions",
+  "modules": [
+    "dependencies",
+    "environment",
+    "git",
+    "typescript",
+    "react",
+    "ui",
+    "moritzbrantner-ui",
+    "testing-library",
+    "vite",
+    "vitest",
+    "playwright",
+    "benchmarking"
+  ]
+}

@@ -11,12 +11,15 @@ test fixtures can also be explored directly: `?fixture=large-graph` exercises a
 `?fixture=canvas-connection-validation` exercises connection validation, and
 `?fixture=composed-node-body` exercises custom controls in graph nodes.
 
-It is deployed through the shared GitHub Pages workflow. The generic graph
+Validation builds and checks the playground artifact (`bun run verify:pages`) on
+every pull request and `main` push. After `main` validation succeeds, the shared
+GitHub Pages workflow deploys that same artifact without rebuilding it. The generic graph
 canvas retains authority over selection, dragging, panning and connections.
 For related hosted editors, see [Workflow Editor](https://moritzbrantner.github.io/workflow-editor/)
 and [Timeline Editor](https://moritzbrantner.github.io/timeline-editor/).
 
-Locally, run `bun run dev:examples`; the deployment build is `bun run build:pages`.
+Locally, run `bun run dev:examples`. The deployment build is `bun run build:pages`, and
+`bun run verify:pages` also checks that the built page loads only assets in the artifact.
 
 Built on `@moenarch/editor-core` for shared document serialization, history, hotkeys,
 viewport math, indexing, and entity selection primitives. Graph adapters and graph semantics
@@ -62,9 +65,15 @@ _Avoid_: Camera, runtime state, screen state
 
 ## Install
 
+Install the current source by pinning a Git revision, as the editor-family consumers do:
+
 ```sh
-bun add @moritzbrantner/graph-editor
+bun add "@moritzbrantner/graph-editor@git+https://github.com/moritzbrantner/graph-editor.git#<commit>"
 ```
+
+The npm registry still serves `0.2.0`, the last published release. It predates everything listed
+under "Unreleased" in [RELEASE_NOTES.md](RELEASE_NOTES.md), and this README describes the
+current source.
 
 The editor-core dependency is pinned to Git source and builds through its trusted `prepare`
 script. Bun 1.4.4 also requires the consuming application's `dependencies` to declare
@@ -80,8 +89,14 @@ bun run verify
 bun run dev:examples
 ```
 
-Use `bun run verify:full` before larger releases. It runs the fast checks, coverage, example build,
-and Playwright e2e suite.
+Use `bun run verify:full` before larger releases. It runs the fast checks, coverage, the checked
+Pages build, and the Playwright e2e suite.
+
+`bun run verify` also runs two governance checks. `check:conventions` checks that the installed
+coding-agent-conventions snapshot (`conventions.json`, `conventions.lock.json`, `.conventions/`)
+is intact. `check:package` checks that package and release metadata, the export map, the build
+entries and the export smoke test agree. Repository-local convention exceptions live in
+[AGENTS.md](AGENTS.md).
 
 ## Main APIs
 
@@ -169,11 +184,11 @@ const operation = createGraphEditorAddNodeOperation({
 ### Runtime
 
 ```ts
+import { createGraphEditorAddNodeOperation } from "@moritzbrantner/graph-editor/operations";
 import {
   applyGraphEditorOperation,
   createGraphEditorRuntime,
 } from "@moritzbrantner/graph-editor/runtime";
-import { createGraphEditorAddNodeOperation } from "@moritzbrantner/graph-editor/operations";
 
 let runtime = createGraphEditorRuntime({ initialDocument: { nodes: [], edges: [] } });
 runtime = applyGraphEditorOperation(
@@ -260,12 +275,12 @@ const fromJson = parseGraphEditorDocumentJson(JSON.stringify(serialized));
 ### Persistence
 
 ```ts
-import { createGraphEditorRuntime } from "@moritzbrantner/graph-editor/runtime";
 import {
   createGraphEditorLocalStorage,
   loadGraphEditorRuntimePersistence,
   saveGraphEditorRuntimePersistence,
 } from "@moritzbrantner/graph-editor/persistence";
+import { createGraphEditorRuntime } from "@moritzbrantner/graph-editor/runtime";
 
 const storage = createGraphEditorLocalStorage({ key: "graph-editor:document" });
 
@@ -463,12 +478,12 @@ can add host-specific commands with the `commands` prop and can customize group 
 ### Controlled Workbench
 
 ```tsx
-import * as React from "react";
 import {
   GraphWorkbench,
   createGraphEditorRuntime,
   type GraphEditorRuntimeState,
 } from "@moritzbrantner/graph-editor";
+import * as React from "react";
 
 export function ControlledEditor() {
   const [runtime, setRuntime] = React.useState<GraphEditorRuntimeState>(() =>

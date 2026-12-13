@@ -105,11 +105,15 @@
     "test:e2e": "playwright test",
     "bench": "vitest bench --passWithNoTests --run",
     "check:editor-core": "node scripts/check-editor-core-consumption.mjs",
-    "verify:checks": "bun run format:check && bun run lint && bun run check:editor-core && bun run check-types && bun run check-types:tests && bun run test && bun run build && bun run smoke:package && bun run pack:check",
-    "verify:source": "bun run source:prepare && bun run source:smoke && bun run format:check && bun run lint && bun run check:editor-core && bun run check-types && bun run check-types:tests && bun run test && bun run build && bun run smoke:package",
+    "check:conventions": "node scripts/check-conventions.mjs",
+    "check:package": "node scripts/check-package-metadata.mjs",
+    "check:pages": "node scripts/check-pages-build.mjs",
+    "verify:pages": "bun run build:pages && bun run check:pages",
+    "verify:checks": "bun run format:check && bun run lint && bun run check:conventions && bun run check:package && bun run check:editor-core && bun run check-types && bun run check-types:tests && bun run test && bun run build && bun run smoke:package && bun run pack:check",
+    "verify:source": "bun run source:prepare && bun run source:smoke && bun run format:check && bun run lint && bun run check:conventions && bun run check:package && bun run check:editor-core && bun run check-types && bun run check-types:tests && bun run test && bun run build && bun run smoke:package",
     "verify:pinned": "bun run source:restore && bun run verify:checks",
     "verify": "bun run verify:pinned",
-    "verify:full": "bun run verify && bun run test:coverage && bun run build:examples && bun run test:e2e"
+    "verify:full": "bun run verify && bun run test:coverage && bun run verify:pages && bun run test:e2e"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",

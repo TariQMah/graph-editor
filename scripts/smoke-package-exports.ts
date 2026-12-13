@@ -1,8 +1,8 @@
+import { execFile } from "node:child_process";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -177,6 +177,7 @@ await Promise.all(
   }),
 );
 
+await checkDeclarationFiles(failures);
 await smokePackedTarball(failures);
 
 if (failures.length > 0) {
@@ -188,6 +189,24 @@ if (failures.length > 0) {
 }
 
 process.stdout.write("Package export smoke test passed.\n");
+
+// Every public entry point must ship the declaration file its `types` condition names.
+async function checkDeclarationFiles(failures: string[]) {
+  const manifest = JSON.parse(await readFile(path.join(rootDir, "package.json"), "utf8"));
+  const targets = Object.values(manifest.exports ?? {}) as { types?: string }[];
+  await Promise.all(
+    targets.map(async ({ types }) => {
+      if (!types) {
+        return;
+      }
+      try {
+        await access(path.join(rootDir, types));
+      } catch {
+        failures.push(`${types}: declaration file missing from the build`);
+      }
+    }),
+  );
+}
 
 function formatError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
