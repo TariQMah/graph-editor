@@ -65,7 +65,12 @@ const modules = [
   {
     specifier: "@moritzbrantner/graph-editor/layout",
     path: "../dist/layout.js",
-    exports: ["layoutGraphEditorDocument", "getGraphEditorNodeSize"],
+    exports: [
+      "layoutGraphEditorDocument",
+      "getGraphEditorNodeSize",
+      "graphEditorNodePortRowHeight",
+      "graphEditorNodePortRowGap",
+    ],
   },
   {
     specifier: "@moritzbrantner/graph-editor/operations",

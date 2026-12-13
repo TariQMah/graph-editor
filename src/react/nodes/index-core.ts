@@ -103,8 +103,9 @@ export type GraphNodeProps<
   /** Compact content inline in a minimized node's header, after its label. */
   minimizedContent?: React.ReactNode;
   /**
-   * Compact content shown on an expanded node's port card, on its lower line (where the type
-   * badge sits), for example an inline editor for the port's name. Return null for none.
+   * Compact single-line content on an expanded node's port row, for example an inline editor for
+   * the port's name. It covers the row's label and metadata but not the anchor at the outer edge.
+   * Return null for none.
    */
   renderPortContent?: (port: GraphNodePort, direction: "input" | "output") => React.ReactNode;
   /**

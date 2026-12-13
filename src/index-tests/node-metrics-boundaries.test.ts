@@ -12,41 +12,41 @@ function ports(count: number): GraphEditorPort[] {
 
 describe("graph editor node metrics", () => {
   test("caps description growth after four measured rows", () => {
-    expect(getGraphEditorNodeSize({ description: undefined })).toEqual({ width: 310, height: 181 });
-    expect(getGraphEditorNodeSize({ description: "x" })).toEqual({ width: 310, height: 201 });
+    expect(getGraphEditorNodeSize({ description: undefined })).toEqual({ width: 310, height: 147 });
+    expect(getGraphEditorNodeSize({ description: "x" })).toEqual({ width: 310, height: 167 });
     expect(getGraphEditorNodeSize({ description: "x".repeat(58) })).toEqual({
       width: 310,
-      height: 201,
+      height: 167,
     });
     expect(getGraphEditorNodeSize({ description: "x".repeat(59) })).toEqual({
       width: 310,
-      height: 221,
+      height: 187,
     });
     expect(getGraphEditorNodeSize({ description: "x".repeat(232) })).toEqual({
       width: 310,
-      height: 261,
+      height: 227,
     });
     expect(getGraphEditorNodeSize({ description: "x".repeat(233) })).toEqual({
       width: 310,
-      height: 261,
+      height: 227,
     });
   });
 
   test("uses the larger port column and applies row gaps deterministically", () => {
     expect(getGraphEditorNodeSize({ inputs: ports(1), outputs: ports(3) })).toEqual({
       width: 310,
-      height: 325,
+      height: 211,
     });
     expect(getGraphEditorNodeSize({ inputs: ports(3), outputs: ports(1) })).toEqual({
       width: 310,
-      height: 325,
+      height: 211,
     });
     expect(
       getGraphEditorNodeSize(
         { inputs: ports(1), outputs: ports(3) },
         { showPortColumnHeaders: false },
       ),
-    ).toEqual({ width: 310, height: 304 });
+    ).toEqual({ width: 310, height: 190 });
   });
 
   test("keeps compact and minimized sizing independent from normal content growth", () => {

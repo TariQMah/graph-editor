@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+
 import {
   clearGraphEditorSelection,
   describeGraphEditorConnectionRejection,
@@ -211,10 +212,6 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
    * the fixed minimized geometry and, like the body, never starts a node drag.
    */
   renderMinimizedNodeContent?: (context: GraphCanvasNodeBodyContext) => React.ReactNode;
-  /**
-   * Compact content on an expanded node's port card (its lower line), such as an inline name
-   * editor. The port row keeps its fixed height and the content never starts drags.
-   */
   /** Per-node action menu items (the node's single action surface). */
   getNodeMenuItems?: (node: GraphCanvasNodeData) => GraphNodeMenuItem[];
   /** Label of the node action menu (default "Actions"). */
@@ -224,6 +221,12 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
    * Return undefined for the default title. The title area never starts drags.
    */
   renderNodeTitle?: (context: GraphCanvasNodeBodyContext) => React.ReactNode | undefined;
+  /**
+   * Compact single-line content on an expanded node's port row, such as an inline name editor
+   * (at most `graphEditorNodePortRowHeight` tall). It covers the row's label and metadata but not
+   * the anchor at the outer edge. The row keeps its fixed height and the content never starts
+   * drags.
+   */
   renderPortContent?: (
     context: GraphCanvasNodeBodyContext & {
       port: GraphCanvasPort;

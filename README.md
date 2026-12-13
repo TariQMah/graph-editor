@@ -254,6 +254,11 @@ all stay fixed. Arranged nodes move along the cross axis to keep clear of fixed 
 more nodes, or a group, are selected. Its `layoutOptions` prop passes options such as
 `pinnedNodeIds` to the built-in layout.
 
+Expanded nodes render one compact row per port: `graphEditorNodePortRowHeight` (30px) tall,
+`graphEditorNodePortRowGap` (2px) apart. `getGraphEditorNodeSize` and
+`getGraphEditorNodePortCenterOffset` use the same values as the rendered rows, so edges, snapping
+and bounds match the anchors drawn on the node edge.
+
 ### Serialization
 
 ```ts
@@ -459,9 +464,10 @@ and geometry:
   minimized node's header. It fits the fixed minimized geometry and also never starts a drag.
   `GraphNode` takes it as `minimizedContent`.
 - `renderPortContent({ node, port, direction })` puts compact content, such as an inline port
-  name editor, on an expanded node's port card, on the line where the type badge sits. The port
-  row keeps its fixed height, the port button keeps its role and label, and the content never
-  starts a drag.
+  name editor, on an expanded node's port row. It covers the row's label and type but not the
+  anchor at the outer edge, so the socket stays a connection target. The port row keeps its fixed
+  height (`graphEditorNodePortRowHeight`), the port button keeps its role and label, and the
+  content never starts a drag.
 - `getNodeMenuItems(node)` fills the node's action menu (the "⋯" trigger), so a consumer does
   not need its own action overlay. `nodeMenuLabel` names the menu.
 - `renderNodeTitle({ node, selected, readOnly })` replaces the header's select button and label,
