@@ -55,15 +55,23 @@ export function resolveGraphEditorOperation<
   const selectionAfter = canNormalizeSelection
     ? (operation.getSelectionAfter?.(before, after) ?? operation.selectionAfter ?? state.selection)
     : (operation.selectionAfter ?? state.selection);
+  const resolvedSelectionAfter =
+    selectionAfter && canNormalizeSelection
+      ? normalizeGraphEditorSelection(after, selectionAfter)
+      : state.selection;
+  // The operation runtime detects selection changes by identity. Keep the current selection
+  // object when the resolved one is equal, so an operation that changes neither the document nor
+  // the selection stays unchanged instead of recording an empty undo step.
+  const runtimeSelection = state.runtime.selection;
 
   return {
     ...operation,
     apply: (document) => (document === before ? after : operation.apply(document)),
     selectionBefore,
     selectionAfter:
-      selectionAfter && canNormalizeSelection
-        ? normalizeGraphEditorSelection(after, selectionAfter)
-        : state.selection,
+      runtimeSelection && graphEditorSelectionsEqual(resolvedSelectionAfter, runtimeSelection)
+        ? runtimeSelection
+        : resolvedSelectionAfter,
   };
 }
 

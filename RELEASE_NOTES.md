@@ -102,6 +102,8 @@
 
 ## Fixed
 
+- A runtime operation that changes neither the document nor the selection no longer records an empty undo step (#80). `applyGraphEditorOperation` always resolved a fresh normalized selection object, and editor-core's operation runtime compares selections by identity. So, for example, re-applying an unchanged node patch made `canUndo` true, and the next undo did nothing visible.
+
 - After a pointer-drag connection completed, the next keyboard activation (Enter/Space) of an output port no longer gets swallowed (#174). Only the click that ends the same pointer gesture is ignored.
 
 - Pressing an edge's hit path or rewire handle no longer also starts a surface pan or marquee. SVG targets were not recognized as interactive, so dragging a rewire handle with a mouse panned the canvas and detached the edge.
