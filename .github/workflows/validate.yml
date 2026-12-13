@@ -64,11 +64,31 @@ jobs:
       bun_version: latest
       install_command: bun install --frozen-lockfile
       format_command: bun run format:check
-      lint_command: bun run lint
+      lint_command: bun run lint && bun run check:conventions && bun run check:package
       typecheck_command: bun run check:editor-core && bun run check-types && bun run check-types:tests
-      build_command: bun run build && bun run build:pages
+      build_command: bun run build
       test_command: bun run test && bun run smoke:package && bun run pack:check && bun run verify:git-install
       timeout_minutes: 45
+
+  # The Pages playground artifact. pages.yml reuses this exact source-bound artifact after a
+  # successful main validation instead of rebuilding it; keep the inputs identical there.
+  pages-artifact:
+    name: Pages Artifact
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: moritzbrantner/reusable-workflows/.github/workflows/build-artifact.yml@65078d2e7fddcf647f19bba173ea3faa78704924
+    with:
+      source_sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      artifact_key: graph-editor-pages-v1
+      bun_version: latest
+      cache_bun: true
+      setup_command: bun install --frozen-lockfile
+      build_command: bun run verify:pages
+      artifact_paths: dist-examples
+      reuse_across_runs: true
+      artifact_retention_days: 7
 
   e2e:
     name: E2E
@@ -117,6 +137,7 @@ jobs:
     needs:
       [
         "fast-validation",
+        "pages-artifact",
         "e2e",
         "actionlint",
         "validation-scope",
@@ -128,5 +149,5 @@ jobs:
       - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@b0f25f241d76af2584dfc9e375084ff5c5cb97da
         with:
           needs: ${{ toJSON(needs) }}
-          required: '["fast-validation", "e2e", "actionlint", "validation-scope", "source-validation", "performance-validation"]'
+          required: '["fast-validation", "pages-artifact", "e2e", "actionlint", "validation-scope", "source-validation", "performance-validation"]'
           allow-skipped: ${{ needs.validation-scope.outputs.allow-skipped || '[]' }}

@@ -1,22 +1,71 @@
 name: Graph Editor Playground Pages
 
+# Delivery only: after Validate succeeds on main, reuse the exact source-bound playground artifact
+# that Validate's `pages-artifact` job built and checked, and deploy it without rebuilding.
 on:
-  push:
+  workflow_run:
+    workflows:
+      - Validate
+    types:
+      - completed
     branches:
       - main
   workflow_dispatch:
 
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: graph-editor-pages-delivery-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build-pages:
+    name: Reuse Pages artifact
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') }}
     permissions:
       actions: read
       contents: read
       packages: read
-      pages: write
-      id-token: write
-    uses: moritzbrantner/reusable-workflows/.github/workflows/deploy-pages.yml@41d30fd97f0b58c148f135112ceb9124e976d7bc
+    uses: moritzbrantner/reusable-workflows/.github/workflows/build-artifact.yml@65078d2e7fddcf647f19bba173ea3faa78704924
     with:
-      node_version: "24"
-      build_command: "bun run build:pages"
+      # Inputs must stay identical to validate.yml's pages-artifact job so the artifact is reused.
+      source_sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+      artifact_key: graph-editor-pages-v1
+      bun_version: latest
+      cache_bun: true
+      setup_command: bun install --frozen-lockfile
+      build_command: bun run verify:pages
+      artifact_paths: dist-examples
+      reuse_across_runs: true
+      artifact_retention_days: 7
+
+  deploy:
+    name: Deploy Pages
+    needs: build-pages
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pages: write
+    uses: moritzbrantner/reusable-workflows/.github/workflows/deploy-pages.yml@65078d2e7fddcf647f19bba173ea3faa78704924
+    with:
+      node_version: ""
+      bun_version: ""
+      install_command: ""
+      build_command: ""
       artifact_path: dist-examples
+      prebuilt_artifact_run_id: ${{ needs.build-pages.outputs.producer_run_id }}
+      prebuilt_artifact_receipt_name: ${{ needs.build-pages.outputs.receipt_artifact_name }}
+      prebuilt_artifact_name: ${{ needs.build-pages.outputs.artifact_name }}
+      prebuilt_artifact_digest: ${{ needs.build-pages.outputs.artifact_digest }}
+      prebuilt_source_sha: ${{ needs.build-pages.outputs.source_sha }}
+      prebuilt_artifact_key: ${{ needs.build-pages.outputs.artifact_key }}
+      prebuilt_identity_digest: ${{ needs.build-pages.outputs.identity_digest }}
+      cache_bun: false
+      cache_node: false
       concurrency_group: graph-editor-pages
+      cancel_in_progress: false
+      timeout_minutes: 15
