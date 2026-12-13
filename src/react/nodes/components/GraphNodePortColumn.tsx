@@ -2,9 +2,17 @@
 
 import * as React from "react";
 
+import {
+  graphEditorNodePortColumnLabelHeight,
+  graphEditorNodePortRowGap,
+} from "../../../node-metrics";
 import { type GraphNodeData, type GraphNodePort } from "../index-core";
 import { GraphNodePortAnchor } from "./GraphNodePortAnchor";
 
+/**
+ * One column of compact port rows (#47). The header and row heights and the gap between rows come
+ * from the shared node metrics, so rendered port centers equal `getGraphEditorNodePortCenterOffset`.
+ */
 export function GraphNodePortColumn({
   title,
   direction,
@@ -38,21 +46,33 @@ export function GraphNodePortColumn({
   ) => void;
   getAriaLabel?: (port: GraphNodePort, node: GraphNodeData) => string;
 }) {
+  const isInput = direction === "input";
+
   return (
-    <div className="flex min-h-0 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-col">
       {showHeader ? (
-        <div className="mb-2 shrink-0 text-[11px] font-semibold uppercase text-zinc-500">
+        <div
+          data-slot="graph-node-port-column-header"
+          className={
+            isInput
+              ? "shrink-0 pb-2 pl-3 text-[11px] font-semibold uppercase leading-[13px] text-zinc-500"
+              : "shrink-0 pb-2 pr-3 text-right text-[11px] font-semibold uppercase leading-[13px] text-zinc-500"
+          }
+          style={{ height: graphEditorNodePortColumnLabelHeight }}
+        >
           {title}
         </div>
       ) : (
         <div style={{ display: "none" }}>{title}</div>
       )}
       {ports.length === 0 ? (
-        <div className="flex h-16 min-h-0 flex-1 items-center rounded-md border border-dashed border-zinc-200 px-2 py-1.5 text-xs text-zinc-700">
-          none
-        </div>
+        <GraphNodePortAnchor direction={direction} node={node} disabled={disabled} />
       ) : (
-        <div className="grid min-h-0 flex-1 gap-2">
+        <div
+          data-slot="graph-node-port-rows"
+          className="flex min-h-0 flex-col"
+          style={{ gap: graphEditorNodePortRowGap }}
+        >
           {ports.map((port) => {
             const content = renderPortContent?.(port, direction);
             const anchor = (
@@ -72,16 +92,18 @@ export function GraphNodePortColumn({
               <div
                 key={`${direction}-${port.id}`}
                 data-slot="graph-node-port-row"
-                className="relative"
+                className="relative shrink-0"
               >
                 {anchor}
+                {/* Content covers the label and metadata but never the anchor gutter at the
+                    outer edge, so the socket stays a connection target. */}
                 <div
                   data-slot="graph-node-port-content"
                   data-graph-node-drag="none"
                   className={
-                    direction === "input"
-                      ? "absolute bottom-1.5 left-3 right-2 z-10 select-text"
-                      : "absolute bottom-1.5 left-2 right-3 z-10 select-text"
+                    isInput
+                      ? "absolute inset-y-0 left-3 right-1 z-10 flex min-w-0 items-center bg-white select-text [&>*]:min-w-0 [&>*]:flex-1"
+                      : "absolute inset-y-0 left-1 right-3 z-10 flex min-w-0 items-center bg-white select-text [&>*]:min-w-0 [&>*]:flex-1"
                   }
                 >
                   {content}

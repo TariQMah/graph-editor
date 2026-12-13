@@ -49,10 +49,17 @@ const graphEditorNodeDefaultWidth = 310;
 const graphEditorNodeMinimizedWidth = 230;
 const graphEditorNodeCompactHeight = 48;
 const graphEditorNodeMinimizedHeaderHeight = 54;
-const graphEditorNodePortRowHeight = 64;
-const graphEditorNodePortGap = 8;
-const graphEditorNodePortColumnsPaddingY = 24;
-const graphEditorNodePortColumnLabelHeight = 21;
+/**
+ * Height in pixels of one expanded port row (#47). The rendered row and every geometry consumer
+ * (port centers, node height, edges, snapping, bounds) read this one value, so they agree.
+ */
+export const graphEditorNodePortRowHeight = 30;
+/** Vertical gap in pixels between two expanded port rows. */
+export const graphEditorNodePortRowGap = 2;
+/** Vertical padding in pixels around an expanded node's port columns (half above, half below). */
+export const graphEditorNodePortColumnsPaddingY = 24;
+/** Height in pixels of an expanded node's "Inputs"/"Outputs" column header, when shown. */
+export const graphEditorNodePortColumnLabelHeight = 21;
 const graphEditorNodeHeaderBaseHeight = 72;
 const graphEditorNodeDescriptionLineHeight = 20;
 const graphEditorNodeDescriptionMaxRows = 4;
@@ -102,7 +109,7 @@ function getGraphEditorNodeVariantSize<TNodeData = Record<string, unknown>>(
     graphEditorNodePortColumnsPaddingY +
     portColumnLabelHeight +
     rows * graphEditorNodePortRowHeight +
-    Math.max(rows - 1, 0) * graphEditorNodePortGap;
+    Math.max(rows - 1, 0) * graphEditorNodePortRowGap;
 
   return {
     width: graphEditorNodeDefaultWidth,
@@ -141,7 +148,7 @@ export function getGraphEditorNodePortCenterOffset<TNodeData = Record<string, un
     headerHeight +
     graphEditorNodePortColumnsPaddingY / 2 +
     portColumnLabelHeight +
-    portIndex * (graphEditorNodePortRowHeight + graphEditorNodePortGap) +
+    portIndex * (graphEditorNodePortRowHeight + graphEditorNodePortRowGap) +
     graphEditorNodePortRowHeight / 2
   );
 }

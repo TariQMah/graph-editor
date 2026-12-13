@@ -1,8 +1,7 @@
 "use client";
 
-import * as React from "react";
-
 import { cn } from "@moritzbrantner/ui";
+import * as React from "react";
 
 import {
   getGraphNodeBodyHeight,
@@ -23,6 +22,9 @@ import { GraphNodeMenu } from "./GraphNodeMenu";
 import { GraphNodeMinimizeButton } from "./GraphNodeMinimizeButton";
 import { GraphNodeMinimizedPorts } from "./GraphNodeMinimizedPorts";
 import { GraphNodePortColumn } from "./GraphNodePortColumn";
+
+/** Width in pixels of the node shell's border (`border`). */
+const graphNodeBorderWidth = 1;
 
 export function GraphNode({
   node,
@@ -164,9 +166,11 @@ export function GraphNode({
           inlineMinimized
             ? { height: size.height }
             : {
+                // The node's 1px top border is part of the modelled header height, so the port
+                // rows start exactly where `getGraphNodePortCenterOffset` places them (#47).
                 minHeight: minimized
                   ? graphNodeMinimizedHeaderHeight
-                  : getGraphNodeHeaderHeight(resolvedNode),
+                  : getGraphNodeHeaderHeight(resolvedNode) - graphNodeBorderWidth,
               }
         }
       >

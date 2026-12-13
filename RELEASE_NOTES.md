@@ -20,6 +20,14 @@
 
 ## Added
 
+- Compact deterministic port rows (#47, part of #44). **Behavior change:** expanded nodes draw each port as one 30px row instead of a 64px card, with 2px instead of 8px between rows, so multi-port nodes are roughly 30–40% shorter. For example, a node with four input rows goes from 397px to 243px.
+  - Each row has its connection dot on the node's outer edge, the port label as primary text, and one line of muted metadata toward the node's center: the type and badge (`string · opt`) and a `*` for required ports. The colored row background, inset accent bar and stacked uppercase type/badge/"required" chips are gone. Long labels and types truncate inside the row, and the dot, row height and column width don't change.
+  - The whole row stays the port button's hit target, and the target now also extends 12px past the node edge around the dot. Port buttons keep their accessible names (visible label included), and they gain an `aria-describedby` description, such as "string, required", plus a `title` with the full label and metadata.
+  - The new `/layout` and root exports `graphEditorNodePortRowHeight` (30) and `graphEditorNodePortRowGap` (2) are the values `getGraphEditorNodeSize`, `getGraphEditorNodePortCenterOffset` and the rendered rows share. The rendered header and rows now match the modelled port centers exactly; before, the node border shifted them by 1px.
+  - New DOM hooks: `data-slot="workflow-node-port-label"`, `workflow-node-port-meta`, `workflow-node-port-type`, `workflow-node-port-required` and `graph-node-port-rows`. `workflow-node-port-frame` gains `data-port-direction` and `data-required`. `workflow-node-port-chips` is removed.
+  - `renderPortContent` content is now vertically centered over the row's label and metadata, with a white background, and it leaves the anchor gutter at the outer edge uncovered. It must fit in one 30px line.
+  - The work-counter baselines changed slightly because nodes are shorter (for example, medium-fixture edge candidates went from 714 to 705).
+
 - Explicit node drag ownership (#46, part of #44). A press starts a node drag only on a declared drag surface, so composed node content needs no event-propagation workarounds.
   - The contract is the `data-graph-node-drag` attribute: the nearest `"handle"` or `"none"` marker wins. Interactive elements count as `"none"` even inside a surface, unless they carry `"handle"` themselves. These include native form controls, buttons, links, labels, editable content and ARIA widget roles. The node shell, header, default title button and port area are surfaces. The body, title, port and minimized content slots are not.
   - New `GraphNodeDragHandle` component. It declares an extra surface inside consumer content, such as a grip in a body.

@@ -31,7 +31,7 @@
       "nodesRendered": 84,
       "edgePlans": 5,
       "edgeCandidates": 769,
-      "edgeGeometry": 303,
+      "edgeGeometry": 318,
       "nodeScans": 5,
       "edgeScans": 5
     },
@@ -74,7 +74,7 @@
       "nodeCandidates": 4017,
       "nodesRendered": 3800,
       "edgePlans": 3,
-      "edgeCandidates": 12676,
+      "edgeCandidates": 12677,
       "edgeGeometry": 11758,
       "nodeScans": 3,
       "edgeScans": 3

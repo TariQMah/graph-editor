@@ -347,7 +347,7 @@ describe("interaction candidate-visit ratchets", () => {
   // Reference scans visit every node; the indexed queries below must stay bounded.
   test.each([
     [500, { snap: 20, marquee: 60, navigate: 78 }],
-    [2_000, { snap: 35, marquee: 42, navigate: 78 }],
+    [2_000, { snap: 30, marquee: 36, navigate: 63 }],
     [10_000, { snap: 15, marquee: 54, navigate: 63 }],
   ])("bounded work on a %i-node grid", (count, expected) => {
     const document = createGridDocument(count);
