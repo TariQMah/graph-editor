@@ -26,7 +26,6 @@ export { GraphOutputOnlyNode } from "./components/GraphOutputOnlyNode";
 export { GraphNodeMinimizeButton } from "./components/GraphNodeMinimizeButton";
 export { GraphNodeMenu } from "./components/GraphNodeMenu";
 export { GraphNodeInline } from "./components/GraphNodeInline";
-export { GraphNodeInlinePort } from "./components/GraphNodeInlinePort";
 export { GraphNodeMinimizedPorts } from "./components/GraphNodeMinimizedPorts";
 export { GraphNodeMinimizedPortStack } from "./components/GraphNodeMinimizedPortStack";
 export { GraphNodePortColumn } from "./components/GraphNodePortColumn";

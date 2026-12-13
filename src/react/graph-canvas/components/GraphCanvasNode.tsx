@@ -18,7 +18,8 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
   showPortColumnHeaders = true,
   showNodeCategory = true,
   getNodeWidth,
-  minimizedNodeLayout = "stacked",
+  // Deprecated and ignored: minimized nodes are always one line (#48). Kept out of `props`.
+  minimizedNodeLayout: _minimizedNodeLayout,
   renderNodeBody,
   getNodeBodyHeight,
   renderMinimizedNodeContent,
@@ -45,14 +46,20 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
   const layoutOptions = React.useMemo(
     () => ({
       showPortColumnHeaders,
-      minimizedLayout: minimizedNodeLayout,
       ...(nodeBodyHeight ? { nodeBodyHeight } : {}),
       ...(nodeWidth ? { nodeWidth } : {}),
     }),
-    [minimizedNodeLayout, nodeBodyHeight, nodeWidth, showPortColumnHeaders],
+    [nodeBodyHeight, nodeWidth, showPortColumnHeaders],
   );
   const nodeSize = getGraphNodeSize(node, layoutOptions);
   const bodyHeight = getGraphNodeBodyHeight(node, layoutOptions);
+  // The canvas computes every geometry consumer from `node.minimized`, so the rendered node is
+  // controlled by it too: GraphNode never collapses on its own state while edges, snapping and
+  // bounds still assume the expanded geometry (#48).
+  const renderedNode = React.useMemo(
+    () => (node.minimized === undefined ? { ...node, minimized: false } : node),
+    [node],
+  );
 
   return (
     <div
@@ -76,6 +83,7 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
         top: node.y,
         visibility: hidden ? "hidden" : undefined,
         width: nodeSize.width,
+        height: nodeSize.height,
         zIndex: layer,
       }}
       onPointerDown={(event) => onNodePointerDown?.(event, node)}
@@ -83,7 +91,7 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
       {...props}
     >
       <GraphNode
-        node={node}
+        node={renderedNode}
         selected={selected}
         readOnly={readOnly}
         inputDisabled={readOnly || !(pendingConnection || inputsConnectable)}
@@ -92,7 +100,6 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
         showCategory={showNodeCategory}
         nodeBodyHeight={nodeBodyHeight}
         nodeWidth={nodeWidth}
-        minimizedLayout={minimizedNodeLayout}
         body={
           renderNodeBody && bodyHeight > 0
             ? renderNodeBody({
@@ -135,7 +142,11 @@ export const GraphCanvasNode = React.memo(function GraphCanvasNode({
             : undefined
         }
         onNodeSelect={() => onNodeSelect?.(node)}
-        onMinimizedChange={(_, minimized) => onNodeMinimizedChange?.(node.id, minimized)}
+        onMinimizedChange={
+          onNodeMinimizedChange
+            ? (_, minimized) => onNodeMinimizedChange(node.id, minimized)
+            : undefined
+        }
         onInputClick={(port) => onCompleteConnection?.(node.id, port.id)}
         onOutputClick={(port) => onStartConnection?.(node.id, port.id)}
         onInputPointerUp={(port, _, event) => onInputPointerUp?.(event, node.id, port.id)}

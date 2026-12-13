@@ -70,6 +70,9 @@ const modules = [
       "getGraphEditorNodeSize",
       "graphEditorNodePortRowHeight",
       "graphEditorNodePortRowGap",
+      "getGraphEditorNodeGeometry",
+      "getGraphEditorNodePresentation",
+      "graphEditorNodeMinimizedHeight",
     ],
   },
   {

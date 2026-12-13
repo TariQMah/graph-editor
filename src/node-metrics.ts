@@ -14,21 +14,73 @@ export type GraphEditorNodeLayoutOptions = {
    */
   nodeBodyHeight?: (node: GraphEditorNodeBodyMetricsInput) => number;
   /**
-   * Width in pixels for a node, for example to fit a long label or an inline editor. Return
-   * `undefined` (or a non-positive value) for the default width of the node's variant.
+   * Width in pixels for a node, for example to fit a long label or an inline editor. Applies to
+   * every presentation. Return `undefined` (or a non-positive value) for the default width of the
+   * node's presentation.
    */
   nodeWidth?: (node: GraphEditorNodeBodyMetricsInput) => number | undefined;
   /**
-   * `stacked` (default): a minimized node shows its header above a row of port dots.
-   * `inline`: a minimized node is one header line with its port dots on the left and right edges.
+   * @deprecated Since #48 a minimized node is always one line with its port anchors on the left
+   * and right edges (the former `inline` layout). The option is accepted and ignored.
    */
   minimizedLayout?: GraphEditorNodeMinimizedLayout;
 };
 
+/** @deprecated Minimized nodes have one layout since #48; see `minimizedLayout`. */
 export type GraphEditorNodeMinimizedLayout = "stacked" | "inline";
 
-/** Height of a minimized node in the `inline` minimized layout. */
-export const graphEditorNodeMinimizedInlineHeight = 36;
+/**
+ * How a node is presented, which decides its geometry (#48):
+ *
+ * - `default`: header, optional composed body and one row per port.
+ * - `compact`: an intrinsically small node (`variant: "compact"`). It is one fixed-size line with
+ *   its label and a one-line port summary, and no description, body, category chip, menu or
+ *   minimize control. Every port is an edge anchor; each side spreads its anchors evenly over the
+ *   node height. A compact node is already minimal, so `minimized` has no effect on it.
+ * - `minimized`: a temporary collapsed representation of a normal node (`minimized: true`). It is
+ *   one stable line: header label, optional minimized content and controls, with every port as an
+ *   edge anchor spread evenly per side, exactly like a compact node. Restoring returns the node to
+ *   its `default` geometry; no full-body geometry is kept or assumed while minimized.
+ */
+export type GraphEditorNodePresentation = "default" | "compact" | "minimized";
+
+/** Width of a compact node. */
+export const graphEditorNodeCompactWidth = 240;
+/** Height of a compact node: one line. */
+export const graphEditorNodeCompactHeight = 48;
+/** Default width of a minimized node (`nodeWidth` may override it). */
+export const graphEditorNodeMinimizedWidth = 230;
+/** Height of a minimized node: one line. */
+export const graphEditorNodeMinimizedHeight = 36;
+/** @deprecated Use `graphEditorNodeMinimizedHeight`; minimized nodes are always one line. */
+export const graphEditorNodeMinimizedInlineHeight = graphEditorNodeMinimizedHeight;
+
+/** One port's anchor: where its connection dot is centred, relative to the node's top-left. */
+export type GraphEditorNodePortAnchor = {
+  portId: string;
+  direction: "input" | "output";
+  /** Index of the port within its side. */
+  index: number;
+  x: number;
+  y: number;
+};
+
+/**
+ * The deterministic geometry of one node. Rendering, port anchors, edges, snapping, hit testing,
+ * selection bounds and the minimap all derive from it (through `getGraphEditorNodeSize` and
+ * `getGraphEditorNodePortCenterOffset`, which return the same numbers).
+ */
+export type GraphEditorNodeGeometry = {
+  presentation: GraphEditorNodePresentation;
+  width: number;
+  height: number;
+  /** Height of the header band. Equals `height` for the one-line presentations. */
+  headerHeight: number;
+  /** Height of composed body content; 0 unless `default` with a body. */
+  bodyHeight: number;
+  inputs: GraphEditorNodePortAnchor[];
+  outputs: GraphEditorNodePortAnchor[];
+};
 
 export type GraphEditorNodeBodyMetricsInput = GraphEditorNodeMetricsInput & {
   id?: string;
@@ -44,11 +96,7 @@ export type GraphEditorNodeMetricsInput<TNodeData = Record<string, unknown>> = P
   outputs?: readonly GraphEditorPort[];
 };
 
-const graphEditorNodeInlineWidth = 240;
 const graphEditorNodeDefaultWidth = 310;
-const graphEditorNodeMinimizedWidth = 230;
-const graphEditorNodeCompactHeight = 48;
-const graphEditorNodeMinimizedHeaderHeight = 54;
 /**
  * Height in pixels of one expanded port row (#47). The rendered row and every geometry consumer
  * (port centers, node height, edges, snapping, bounds) read this one value, so they agree.
@@ -64,117 +112,142 @@ const graphEditorNodeHeaderBaseHeight = 72;
 const graphEditorNodeDescriptionLineHeight = 20;
 const graphEditorNodeDescriptionMaxRows = 4;
 
+/** The presentation that decides a node's geometry; see `GraphEditorNodePresentation`. */
+export function getGraphEditorNodePresentation(
+  node: Pick<GraphEditorNodeMetricsInput, "minimized" | "variant">,
+): GraphEditorNodePresentation {
+  if (node.variant === "compact") {
+    return "compact";
+  }
+  return node.minimized === true ? "minimized" : "default";
+}
+
 export function getGraphEditorNodeSize<TNodeData = Record<string, unknown>>(
   node: GraphEditorNodeMetricsInput<TNodeData>,
   options: GraphEditorNodeLayoutOptions = {},
 ): GraphEditorNodeSize {
-  const size = getGraphEditorNodeVariantSize(node, options);
+  const presentation = getGraphEditorNodePresentation(node);
   const width = options.nodeWidth?.(node as GraphEditorNodeBodyMetricsInput);
-  return typeof width === "number" && Number.isFinite(width) && width > 0
-    ? { width: Math.ceil(width), height: size.height }
-    : size;
-}
-
-function getGraphEditorNodeVariantSize<TNodeData = Record<string, unknown>>(
-  node: GraphEditorNodeMetricsInput<TNodeData>,
-  options: GraphEditorNodeLayoutOptions,
-): GraphEditorNodeSize {
-  if (graphEditorNodeUsesMinimizedVariant(node) && options.minimizedLayout === "inline") {
-    return {
-      width: graphEditorNodeMinimizedWidth,
-      height: graphEditorNodeMinimizedInlineHeight,
-    };
-  }
-
-  if (graphEditorNodeUsesMinimizedVariant(node)) {
-    return {
-      width: graphEditorNodeMinimizedWidth,
-      height: graphEditorNodeMinimizedHeaderHeight + getGraphEditorNodeMinimizedPortsHeight(node),
-    };
-  }
-
-  if (graphEditorNodeUsesCompactVariant(node)) {
-    return {
-      width: graphEditorNodeInlineWidth,
-      height: graphEditorNodeCompactHeight,
-    };
-  }
-
-  const rows = Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0, 1);
-  const headerHeight =
-    getGraphEditorNodeHeaderHeight(node) + getGraphEditorNodeBodyHeight(node, options);
-  const portColumnLabelHeight =
-    options.showPortColumnHeaders === false ? 0 : graphEditorNodePortColumnLabelHeight;
-  const portsHeight =
-    graphEditorNodePortColumnsPaddingY +
-    portColumnLabelHeight +
-    rows * graphEditorNodePortRowHeight +
-    Math.max(rows - 1, 0) * graphEditorNodePortRowGap;
-
   return {
-    width: graphEditorNodeDefaultWidth,
-    height: headerHeight + portsHeight,
+    width:
+      typeof width === "number" && Number.isFinite(width) && width > 0
+        ? Math.ceil(width)
+        : presentation === "compact"
+          ? graphEditorNodeCompactWidth
+          : presentation === "minimized"
+            ? graphEditorNodeMinimizedWidth
+            : graphEditorNodeDefaultWidth,
+    height: getGraphEditorNodeHeight(node, presentation, options),
   };
 }
 
+function getGraphEditorNodeHeight(
+  node: GraphEditorNodeMetricsInput,
+  presentation: GraphEditorNodePresentation,
+  options: GraphEditorNodeLayoutOptions,
+) {
+  if (presentation === "compact") {
+    return graphEditorNodeCompactHeight;
+  }
+  if (presentation === "minimized") {
+    return graphEditorNodeMinimizedHeight;
+  }
+
+  const rows = Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0, 1);
+  const portsHeight =
+    graphEditorNodePortColumnsPaddingY +
+    getGraphEditorNodePortColumnLabelHeight(options) +
+    rows * graphEditorNodePortRowHeight +
+    Math.max(rows - 1, 0) * graphEditorNodePortRowGap;
+
+  return (
+    getGraphEditorNodeHeaderHeight(node) + getGraphEditorNodeBodyHeight(node, options) + portsHeight
+  );
+}
+
+/**
+ * Vertical offset of a port's anchor from the node's top. One-line presentations (compact and
+ * minimized) spread each side's anchors evenly over the node height, so pass the port's
+ * `direction`; without it both sides are spread over the larger port count.
+ */
 export function getGraphEditorNodePortCenterOffset<TNodeData = Record<string, unknown>>(
   node: GraphEditorNodeMetricsInput<TNodeData>,
   portIndex: number,
   options: GraphEditorNodeLayoutOptions = {},
-  /** The port's side; inline minimized nodes spread each side's dots on their own. */
   direction?: "input" | "output",
 ) {
-  if (graphEditorNodeUsesCompactVariant(node)) {
-    return getGraphEditorNodeSize(node, options).height / 2;
+  const presentation = getGraphEditorNodePresentation(node);
+
+  if (presentation !== "default") {
+    const ports = Math.max(
+      direction === "input"
+        ? (node.inputs?.length ?? 0)
+        : direction === "output"
+          ? (node.outputs?.length ?? 0)
+          : Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0),
+      1,
+    );
+    const height =
+      presentation === "compact" ? graphEditorNodeCompactHeight : graphEditorNodeMinimizedHeight;
+    return ((portIndex + 1) / (ports + 1)) * height;
   }
-
-  if (graphEditorNodeUsesMinimizedVariant(node) && options.minimizedLayout === "inline") {
-    return graphEditorNodeMinimizedInlinePortOffset(node, portIndex, direction);
-  }
-
-  if (graphEditorNodeUsesMinimizedVariant(node)) {
-    const ports = Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0, 1);
-    const top = graphEditorNodeMinimizedHeaderHeight;
-
-    return top + ((portIndex + 1) / (ports + 1)) * getGraphEditorNodeMinimizedPortsHeight(node);
-  }
-
-  const headerHeight =
-    getGraphEditorNodeHeaderHeight(node) + getGraphEditorNodeBodyHeight(node, options);
-  const portColumnLabelHeight =
-    options.showPortColumnHeaders === false ? 0 : graphEditorNodePortColumnLabelHeight;
 
   return (
-    headerHeight +
+    getGraphEditorNodeHeaderHeight(node) +
+    getGraphEditorNodeBodyHeight(node, options) +
     graphEditorNodePortColumnsPaddingY / 2 +
-    portColumnLabelHeight +
+    getGraphEditorNodePortColumnLabelHeight(options) +
     portIndex * (graphEditorNodePortRowHeight + graphEditorNodePortRowGap) +
     graphEditorNodePortRowHeight / 2
   );
 }
 
-/** Height of composed body content for an expanded, non-compact node (0 without a body). */
+/**
+ * The full deterministic geometry of a node: presentation, size, header and body heights, and an
+ * anchor for every port. Inputs anchor on the left edge (`x: 0`), outputs on the right edge
+ * (`x: width`). Equal inputs always give equal geometry, and every port keeps an anchor in every
+ * presentation, so minimizing or restoring a node never loses a connection.
+ */
+export function getGraphEditorNodeGeometry<TNodeData = Record<string, unknown>>(
+  node: GraphEditorNodeMetricsInput<TNodeData>,
+  options: GraphEditorNodeLayoutOptions = {},
+): GraphEditorNodeGeometry {
+  const presentation = getGraphEditorNodePresentation(node);
+  const { width, height } = getGraphEditorNodeSize(node, options);
+  const anchors = (direction: "input" | "output") =>
+    (direction === "input" ? (node.inputs ?? []) : (node.outputs ?? [])).map((port, index) => ({
+      portId: port.id,
+      direction,
+      index,
+      x: direction === "input" ? 0 : width,
+      y: getGraphEditorNodePortCenterOffset(node, index, options, direction),
+    }));
+
+  return {
+    presentation,
+    width,
+    height,
+    headerHeight: presentation === "default" ? getGraphEditorNodeHeaderHeight(node) : height,
+    bodyHeight: getGraphEditorNodeBodyHeight(node, options),
+    inputs: anchors("input"),
+    outputs: anchors("output"),
+  };
+}
+
+/** Height of composed body content for a `default` node (0 without a body). */
 export function getGraphEditorNodeBodyHeight<TNodeData = Record<string, unknown>>(
   node: GraphEditorNodeMetricsInput<TNodeData>,
   options: GraphEditorNodeLayoutOptions = {},
 ) {
-  if (
-    !options.nodeBodyHeight ||
-    graphEditorNodeUsesCompactVariant(node) ||
-    graphEditorNodeUsesMinimizedVariant(node)
-  ) {
+  if (!options.nodeBodyHeight || getGraphEditorNodePresentation(node) !== "default") {
     return 0;
   }
   const height = options.nodeBodyHeight(node as GraphEditorNodeBodyMetricsInput);
   return Number.isFinite(height) && height > 0 ? Math.ceil(height) : 0;
 }
 
-function graphEditorNodeUsesCompactVariant(node: GraphEditorNodeMetricsInput) {
-  return node.variant === "compact";
-}
-
-function graphEditorNodeUsesMinimizedVariant(node: GraphEditorNodeMetricsInput) {
-  return node.minimized === true;
+function getGraphEditorNodePortColumnLabelHeight(options: GraphEditorNodeLayoutOptions) {
+  return options.showPortColumnHeaders === false ? 0 : graphEditorNodePortColumnLabelHeight;
 }
 
 function getGraphEditorNodeDescriptionRows(node: GraphEditorNodeMetricsInput) {
@@ -188,35 +261,10 @@ function getGraphEditorNodeDescriptionRows(node: GraphEditorNodeMetricsInput) {
   );
 }
 
+/** Header height of a `default` node (title, package label and description rows). */
 export function getGraphEditorNodeHeaderHeight(node: GraphEditorNodeMetricsInput) {
   return (
     graphEditorNodeHeaderBaseHeight +
     getGraphEditorNodeDescriptionRows(node) * graphEditorNodeDescriptionLineHeight
   );
-}
-
-export function getGraphEditorNodeMinimizedPortsHeight(node: {
-  inputs?: readonly GraphEditorPort[];
-  outputs?: readonly GraphEditorPort[];
-}) {
-  const rows = Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0, 1);
-
-  return Math.max(40, rows * 16 + 16);
-}
-
-/** Inline minimized ports sit on the node edges, spread over the single header line. */
-function graphEditorNodeMinimizedInlinePortOffset(
-  node: GraphEditorNodeMetricsInput,
-  portIndex: number,
-  direction?: "input" | "output",
-) {
-  const ports = Math.max(
-    direction === "input"
-      ? (node.inputs?.length ?? 0)
-      : direction === "output"
-        ? (node.outputs?.length ?? 0)
-        : Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0),
-    1,
-  );
-  return ((portIndex + 1) / (ports + 1)) * graphEditorNodeMinimizedInlineHeight;
 }

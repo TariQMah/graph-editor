@@ -5,10 +5,13 @@ import type * as React from "react";
 import {
   getGraphEditorNodeBodyHeight,
   getGraphEditorNodeHeaderHeight,
-  getGraphEditorNodeMinimizedPortsHeight,
+  getGraphEditorNodeGeometry,
   getGraphEditorNodePortCenterOffset,
+  getGraphEditorNodePresentation,
   getGraphEditorNodeSize,
+  type GraphEditorNodeGeometry,
   type GraphEditorNodeLayoutOptions,
+  type GraphEditorNodePresentation,
   type GraphEditorNodeSize,
 } from "../../node-metrics";
 
@@ -96,7 +99,7 @@ export type GraphNodeProps<
   showCategory?: boolean;
   /** Node width override (see `GraphEditorNodeLayoutOptions.nodeWidth`). */
   nodeWidth?: GraphNodeLayoutOptions["nodeWidth"];
-  /** Minimized layout (see `GraphEditorNodeLayoutOptions.minimizedLayout`); default `stacked`. */
+  /** @deprecated Minimized nodes are always one line since #48. Accepted and ignored. */
   minimizedLayout?: GraphNodeLayoutOptions["minimizedLayout"];
   /** Composed content between the header and the ports of an expanded node. */
   body?: React.ReactNode;
@@ -118,6 +121,11 @@ export type GraphNodeProps<
   menuItems?: GraphNodeMenuItem[];
   menuLabel?: React.ReactNode;
   onNodeSelect?: (node: GraphNodeData) => void;
+  /**
+   * Called when the minimize control toggles. With a controlled `node.minimized` the control only
+   * renders when this handler is given, so the rendered node never diverges from the geometry its
+   * owner computes from `node.minimized`.
+   */
   onMinimizedChange?: (node: GraphNodeData, minimized: boolean) => void;
   onMenuItemSelect?: (item: GraphNodeMenuItem, node: GraphNodeData) => void;
   onInputClick?: (port: GraphNodePort, node: GraphNodeData) => void;
@@ -159,7 +167,6 @@ export type GraphOutputOnlyNodeProps<
   node: GraphOutputOnlyNodeData<Outputs>;
 };
 
-export const graphNodeMinimizedHeaderHeight = 54;
 export const graphNodeControlButtonClassName =
   "inline-flex h-6 w-6 items-center justify-center rounded-md border border-zinc-300 bg-white/80 text-zinc-700 outline-none transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-zinc-950 focus-visible:ring-offset-1";
 
@@ -224,7 +231,18 @@ export function getGraphNodePortLayout(node: GraphNodeData) {
 }
 
 export function graphNodeUsesCompactVariant(node: GraphNodeData) {
-  return node.variant === "compact";
+  return getGraphEditorNodePresentation(node) === "compact";
+}
+
+export function getGraphNodePresentation(node: GraphNodeData): GraphEditorNodePresentation {
+  return getGraphEditorNodePresentation(node);
+}
+
+export function getGraphNodeGeometry(
+  node: GraphNodeData,
+  options: GraphNodeLayoutOptions = {},
+): GraphEditorNodeGeometry {
+  return getGraphEditorNodeGeometry(node, options);
 }
 
 export function getGraphNodeSize(
@@ -327,10 +345,6 @@ export function getGraphNodeToneDotClass(tone?: GraphNodeData["tone"]) {
 
 export function getGraphNodeHeaderHeight(node: GraphNodeData) {
   return getGraphEditorNodeHeaderHeight(node);
-}
-
-export function getGraphNodeMinimizedPortsHeight(node: GraphNodeData) {
-  return getGraphEditorNodeMinimizedPortsHeight(node);
 }
 
 export function getGraphNodePackageLabel(node: GraphNodeData) {

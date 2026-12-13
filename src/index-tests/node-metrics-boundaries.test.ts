@@ -59,9 +59,15 @@ describe("graph editor node metrics", () => {
       }),
     ).toEqual({ width: 240, height: 48 });
 
-    expect(getGraphEditorNodeSize({ minimized: true })).toEqual({ width: 230, height: 94 });
+    // Minimized nodes are one line whatever their port count (#48).
+    expect(getGraphEditorNodeSize({ minimized: true })).toEqual({ width: 230, height: 36 });
+    expect(getGraphEditorNodeSize({ minimized: true, inputs: ports(4) })).toEqual({
+      width: 230,
+      height: 36,
+    });
+    // A compact node is already minimal: `minimized` does not change it.
     expect(
       getGraphEditorNodeSize({ minimized: true, variant: "compact", inputs: ports(4) }),
-    ).toEqual({ width: 230, height: 134 });
+    ).toEqual({ width: 240, height: 48 });
   });
 });

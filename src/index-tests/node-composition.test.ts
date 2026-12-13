@@ -287,7 +287,7 @@ describe("node composition seam", () => {
     );
   });
 
-  test("node width and the inline minimized layout enter the single geometry model", () => {
+  test("node width and the one-line minimized layout enter the single geometry model", () => {
     const node = { id: "a", label: "A", ...ports };
     const nodeWidth = () => 420;
     expect(getGraphEditorNodeSize(node, { nodeWidth }).width).toBe(420);
@@ -310,30 +310,33 @@ describe("node composition seam", () => {
     expect(getGraphEditorNodePortCenterOffset(uneven, 0, inline, "input")).toBe(12);
     expect(getGraphEditorNodePortCenterOffset(uneven, 1, inline, "input")).toBe(24);
     expect(getGraphEditorNodePortCenterOffset(uneven, 0, inline, "output")).toBe(18);
-    // The stacked layout keeps its taller two-row geometry.
-    expect(getGraphEditorNodeSize(minimized).height).toBeGreaterThan(36);
+    // The deprecated `stacked` layout no longer exists: minimized is always one line (#48).
+    expect(getGraphEditorNodeSize(minimized)).toEqual(
+      getGraphEditorNodeSize(minimized, { minimizedLayout: "stacked" }),
+    );
+    expect(getGraphEditorNodeSize(minimized).height).toBe(36);
   });
 
-  test("GraphNode renders the inline minimized layout with edge port dots", () => {
+  test("GraphNode renders a minimized node as one line with edge port dots", () => {
     const { container } = render(
       React.createElement(GraphNode, {
         node: { id: "a", label: "A", minimized: true, ...ports },
-        minimizedLayout: "inline",
         nodeWidth: () => 300,
       }),
     );
     const root = container.querySelector<HTMLElement>('[data-slot="workflow-node"]')!;
     expect(root.dataset.minimizedLayout).toBe("inline");
+    expect(root.dataset.presentation).toBe("minimized");
     expect(root.style.width).toBe("300px");
     expect(root.style.height).toBe("36px");
     const portsLayer = container.querySelector<HTMLElement>(
       '[data-slot="workflow-node-minimized-ports"]',
     )!;
-    expect(portsLayer.dataset.layout).toBe("inline");
     expect(portsLayer.textContent).not.toContain("in");
     const dot = container.querySelector<HTMLElement>(
       '[data-slot="workflow-node-port"][data-port-direction="input"]',
     )!;
-    expect(dot.style.top).toBe("50%");
+    // Centred at the modelled 18px anchor, placed inside the 1px border.
+    expect(dot.style.top).toBe("17px");
   });
 });
