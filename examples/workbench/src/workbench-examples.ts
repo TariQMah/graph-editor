@@ -1,6 +1,7 @@
 import type { WorkbenchExampleDefinition } from "./workbench-example-types";
 import { workbenchExamplesA } from "./workbench-examples-a";
 import { workbenchExamplesB } from "./workbench-examples-b";
+import { workbenchLayoutExamples } from "./workbench-examples-layout";
 
 export type {
   WorkbenchExampleDefinition,
@@ -14,6 +15,7 @@ export { workflowNodeTemplates } from "./workbench-node-templates";
 export const workbenchExamples: WorkbenchExampleDefinition[] = [
   ...workbenchExamplesA,
   ...workbenchExamplesB,
+  ...workbenchLayoutExamples,
 ];
 
 export const defaultWorkbenchExample = workbenchExamples[0];

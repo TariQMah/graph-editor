@@ -104,6 +104,31 @@ describe("graph editor document operations", () => {
   });
 });
 
+describe("graph layout constraints", () => {
+  // Common: pins and groups on a small graph. Bounded stress: a 1k-node grouped layout and a
+  // selection arranged among 10k fixed nodes, where overlap avoidance scans every fixed node.
+  const pinnedNodeIds = small.nodes.filter((_, index) => index % 10 === 0).map((node) => node.id);
+  const groupedSmall = withGroups(small, 10);
+  const groupedMedium = withGroups(medium, 50);
+  const largeSelection = large.nodes.slice(5_000, 5_050).map((node) => node.id);
+
+  bench("layout 100 nodes with 10 pinned nodes", () => {
+    layoutGraphEditorDocument(small, { pinnedNodeIds });
+  });
+
+  bench("layout 100 nodes in 10 groups", () => {
+    layoutGraphEditorDocument(groupedSmall);
+  });
+
+  bench("layout 1k nodes in 50 groups", () => {
+    layoutGraphEditorDocument(groupedMedium);
+  });
+
+  bench("arrange 50 selected nodes among 10k fixed nodes", () => {
+    layoutGraphEditorDocument(large, { nodeIds: largeSelection, pinnedNodeIds: ["node-5000"] });
+  });
+});
+
 describe("graph spatial index", () => {
   const getNodeBounds = (node: GraphEditorDocument["nodes"][number]) => ({
     x: node.x,
@@ -343,4 +368,18 @@ function createBenchmarkDocument(nodeCount: number): GraphEditorDocument {
   }));
 
   return { nodes, edges };
+}
+
+function withGroups(document: GraphEditorDocument, groupCount: number): GraphEditorDocument {
+  const groupSize = Math.floor(document.nodes.length / groupCount / 2);
+  return {
+    ...document,
+    groups: Array.from({ length: groupCount }, (_, groupIndex) => ({
+      id: `group-${groupIndex}`,
+      label: `Group ${groupIndex}`,
+      nodeIds: document.nodes
+        .slice(groupIndex * groupSize * 2, groupIndex * groupSize * 2 + groupSize)
+        .map((node) => node.id),
+    })),
+  };
 }

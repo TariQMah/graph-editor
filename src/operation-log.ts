@@ -494,6 +494,19 @@ function assertGraphEditorLayoutOptionsShape(value: unknown, path: string) {
   if (options.nodeIds !== undefined) {
     requireStringArray(options.nodeIds, joinPath(path, "nodeIds"), "Layout node ids");
   }
+  if (options.pinnedNodeIds !== undefined) {
+    requireStringArray(
+      options.pinnedNodeIds,
+      joinPath(path, "pinnedNodeIds"),
+      "Layout pinned node ids",
+    );
+  }
+  if (options.groups !== undefined && options.groups !== "cluster" && options.groups !== "ignore") {
+    throwParseIssue(joinPath(path, "groups"), "Layout group mode is unsupported.");
+  }
+  if (options.avoidOverlaps !== undefined && typeof options.avoidOverlaps !== "boolean") {
+    throwParseIssue(joinPath(path, "avoidOverlaps"), "Layout avoidOverlaps must be a boolean.");
+  }
   if (
     options.direction !== undefined &&
     options.direction !== "right" &&

@@ -609,6 +609,7 @@ function WorkflowExample() {
       <GraphWorkbench
         runtime={runtime}
         nodeTemplates={selectedExample.nodeTemplates}
+        layoutOptions={selectedExample.layoutOptions}
         inspectorSchema={workflowInspectorSchema}
         readOnly={readOnly}
         className="h-[calc(100dvh-13rem)] min-h-[34rem]"

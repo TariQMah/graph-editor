@@ -96,6 +96,7 @@ export function useGraphWorkbenchController<
   connectDocument: customConnectDocument,
   normalizeDocument,
   layoutDocument,
+  layoutOptions,
   copySelection: customCopySelection,
   pasteClipboardPayload,
   duplicateSelection: customDuplicateSelection,
@@ -150,6 +151,18 @@ export function useGraphWorkbenchController<
     () => normalizeGraphEditorSelection(document, rawSelection),
     [document, rawSelection],
   );
+  const layoutSelectionNodeIds = React.useMemo(() => {
+    const ids = new Set(selection.nodeIds);
+    const groupIds = new Set(selection.groupIds ?? []);
+    for (const group of document.groups ?? []) {
+      if (groupIds.has(group.id)) {
+        group.nodeIds.forEach((nodeId) => ids.add(nodeId));
+      }
+    }
+    return ids.size === 0
+      ? []
+      : document.nodes.flatMap((node) => (ids.has(node.id) ? [node.id] : []));
+  }, [document, selection]);
   const selectedNode = document.nodes.find((node) => node.id === selection.nodeIds.at(-1));
   const selectedEdge = document.edges.find((edge) => edge.id === selection.edgeIds.at(-1));
   const selectedGroup = (document.groups ?? []).find(
@@ -579,8 +592,11 @@ export function useGraphWorkbenchController<
       return;
     }
 
+    // Two or more selected nodes arrange only the selection; everything else stays anchored.
+    const nodeIds = layoutSelectionNodeIds.length >= 2 ? layoutSelectionNodeIds : undefined;
+
     if (layoutDocument) {
-      commitDocument(layoutDocument(document));
+      commitDocument(layoutDocument(document, nodeIds ? { nodeIds } : undefined));
       return;
     }
 
@@ -589,9 +605,22 @@ export function useGraphWorkbenchController<
         direction: "right",
         nodeSeparation: 80,
         rankSeparation: 120,
+        ...layoutOptions,
+        ...(nodeIds ? { nodeIds } : {}),
+        selectionBefore: selection,
+        selectionAfter: selection,
       }),
     );
-  }, [commitDocument, dispatch, document, layoutDocument, readOnly]);
+  }, [
+    commitDocument,
+    dispatch,
+    document,
+    layoutDocument,
+    layoutOptions,
+    layoutSelectionNodeIds,
+    readOnly,
+    selection,
+  ]);
 
   const undo = React.useCallback(() => {
     if (!runtimeState.canUndo) {
@@ -666,6 +695,7 @@ export function useGraphWorkbenchController<
       canRedo: runtimeState.canRedo,
       canUndo: runtimeState.canUndo,
       hasSelection: selection.nodeIds.length > 0 || selection.edgeIds.length > 0,
+      layoutSelectionCount: layoutSelectionNodeIds.length,
       nodeSelectionCount: selection.nodeIds.length,
       readOnly,
       runtime: runtimeState.runtime,
@@ -740,6 +770,7 @@ export function useGraphWorkbenchController<
     groups,
     importJson,
     internalShowMiniMap,
+    layoutSelectionNodeIds,
     nodeTemplates,
     pasteSelection,
     readOnly,

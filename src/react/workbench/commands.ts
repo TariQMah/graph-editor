@@ -20,6 +20,7 @@ export function createGraphWorkbenchActions<
   canRedo,
   canUndo,
   hasSelection,
+  layoutSelectionCount = 0,
   nodeSelectionCount,
   readOnly,
   runtime,
@@ -30,6 +31,8 @@ export function createGraphWorkbenchActions<
   canRedo: boolean;
   canUndo: boolean;
   hasSelection: boolean;
+  /** Nodes the layout command would arrange; two or more arrange only the selection. */
+  layoutSelectionCount?: number;
   nodeSelectionCount: number;
   readOnly: boolean;
   runtime: GraphEditorRuntimeState<TNodeData, TEdgeData, TPortType>["runtime"];
@@ -132,7 +135,7 @@ export function createGraphWorkbenchActions<
     },
     {
       id: "auto-layout",
-      label: "Auto layout",
+      label: layoutSelectionCount >= 2 ? "Arrange selection" : "Auto layout",
       disabled: readOnly,
       run: actions.autoLayout,
     },

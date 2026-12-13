@@ -443,3 +443,50 @@ test("collapses and restores docked panes without leaving the canvas", async ({
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => (await palette.boundingBox())!.width).toBeGreaterThan(before);
 });
+
+test("auto layout keeps pinned nodes and arranging a selection leaves other nodes in place", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    isMobileProject(testInfo.project.name),
+    "Multi-selection geometry is covered on desktop",
+  );
+  await page.goto("/");
+  await page.getByLabel("Graph").selectOption("pinned-group-layout");
+
+  const graphNode = (id: string) =>
+    page.locator(`[data-slot='workflow-builder-node'][data-node-id='${id}']`);
+  const positionOf = (id: string) =>
+    graphNode(id).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return `${style.left},${style.top}`;
+    });
+  const positionsOf = async (ids: readonly string[]) =>
+    Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await positionOf(id)])));
+
+  const pinnedBefore = await positionOf("orders-feed");
+  const validateBefore = await positionOf("validate-order");
+  await page.getByRole("button", { name: "Auto layout", exact: true }).click();
+  await expect.poll(() => positionOf("validate-order")).not.toBe(validateBefore);
+  expect(await positionOf("orders-feed")).toBe(pinnedBefore);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => positionOf("validate-order")).toBe(validateBefore);
+
+  // Clicking a grouped node selects its group; the layout command then arranges only its members.
+  const arranged = ["geo-lookup", "fraud-score", "merge-signals"];
+  const untouched = ["orders-feed", "validate-order", "route-order"];
+  const enrichment = page.locator(
+    "[data-slot='workflow-builder-group'][data-group-id='enrichment']",
+  );
+  await page.getByRole("button", { name: "Geo lookup", exact: true }).click();
+  await expect(enrichment).toHaveAttribute("data-selected", "true");
+
+  const untouchedBefore = await positionsOf(untouched);
+  const arrangedBefore = await positionsOf(arranged);
+  await page.getByRole("button", { name: "Arrange selection", exact: true }).click();
+  await expect.poll(() => positionsOf(arranged)).not.toEqual(arrangedBefore);
+  expect(await positionsOf(untouched)).toEqual(untouchedBefore);
+  // The arranged group stays selected so it can be adjusted or arranged again.
+  await expect(enrichment).toHaveAttribute("data-selected", "true");
+});

@@ -223,7 +223,21 @@ import {
 
 const result = layoutGraphEditorDocument(document, { direction: "right" });
 const size = getGraphEditorNodeSize(result.document.nodes[0]);
+
+// Arrange only a selection; pinned nodes and every node outside `nodeIds` keep their position.
+const arranged = layoutGraphEditorDocument(document, {
+  nodeIds: ["validate", "enrich", "route"],
+  pinnedNodeIds: ["validate"],
+});
+arranged.diagnostics; // cycles, unknown ids, displaced nodes, unseparable pinned overlaps, …
 ```
+
+Layout is deterministic, and ties are broken by document order. Group members stay together
+(`groups: "cluster"`, the default), and other arranged nodes keep clear of groups whose members
+all stay fixed. Arranged nodes move along the cross axis to keep clear of fixed nodes. Set
+`avoidOverlaps: false` to turn this off. `GraphWorkbench` arranges only the selection when two or
+more nodes, or a group, are selected. Its `layoutOptions` prop passes options such as
+`pinnedNodeIds` to the built-in layout.
 
 ### Serialization
 

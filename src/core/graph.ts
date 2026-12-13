@@ -130,26 +130,35 @@ export function detectGraphEditorCycles<
   const visiting = new Set<string>();
   const visited = new Set<string>();
   const path: string[] = [];
-  const visit = (nodeId: string) => {
-    if (visiting.has(nodeId)) {
-      const cycleStart = path.indexOf(nodeId);
-      cycles.push([...path.slice(cycleStart), nodeId]);
-      return;
-    }
-    if (visited.has(nodeId)) {
-      return;
-    }
+  // Iterative depth-first search: long chains must not exhaust the call stack.
+  const stack: Array<{ nodeId: string; next: readonly string[]; index: number }> = [];
+  const enter = (nodeId: string) => {
     visiting.add(nodeId);
     path.push(nodeId);
-    for (const nextNodeId of context.adjacencyByNodeId.get(nodeId) ?? []) {
-      visit(nextNodeId);
-    }
-    path.pop();
-    visiting.delete(nodeId);
-    visited.add(nodeId);
+    stack.push({ nodeId, next: context.adjacencyByNodeId.get(nodeId) ?? [], index: 0 });
   };
   for (const node of document.nodes) {
-    visit(node.id);
+    if (visited.has(node.id)) {
+      continue;
+    }
+    enter(node.id);
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!;
+      if (frame.index >= frame.next.length) {
+        stack.pop();
+        path.pop();
+        visiting.delete(frame.nodeId);
+        visited.add(frame.nodeId);
+        continue;
+      }
+      const nextNodeId = frame.next[frame.index]!;
+      frame.index += 1;
+      if (visiting.has(nextNodeId)) {
+        cycles.push([...path.slice(path.indexOf(nextNodeId)), nextNodeId]);
+      } else if (!visited.has(nextNodeId)) {
+        enter(nextNodeId);
+      }
+    }
   }
   return cycles;
 }
