@@ -54,6 +54,8 @@ export function GraphWorkbench<
     connectionValidationOptions,
     createEdge,
     connectDocument,
+    onConnectionReject,
+    getConnectionRejectionMessage,
     renderToolbar,
     renderPalette,
     renderInspector,
@@ -275,6 +277,8 @@ export function GraphWorkbench<
                 connectionValidationOptions={connectionValidationOptions}
                 createEdge={createEdge}
                 connectDocument={connectDocument}
+                onConnectionReject={onConnectionReject}
+                getConnectionRejectionMessage={getConnectionRejectionMessage}
                 renderContextPad={renderContextPad}
                 renderCanvasOverlay={renderCanvasOverlay}
                 onCanvasContextMenuCapture={onCanvasContextMenuCapture}

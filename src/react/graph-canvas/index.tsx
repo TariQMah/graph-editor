@@ -1,8 +1,11 @@
 "use client";
 
 export {
+  describeGraphCanvasConnectionRejection,
   getGraphCanvasConnectionValidity,
   type GraphCanvasConnection,
+  type GraphCanvasConnectionAttemptInput,
+  type GraphCanvasConnectionRejection,
   type GraphCanvasConnectionValidity,
   type GraphCanvasConnectionValidityInput,
   type GraphCanvasDisconnectReason,

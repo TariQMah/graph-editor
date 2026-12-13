@@ -306,6 +306,14 @@ function CanvasConnectionValidationFixture() {
         inputs: [{ id: "in", label: "In", type: "event" }],
         outputs: [{ id: "out", label: "Out", type: "event" }],
       },
+      {
+        // A typed input no event output may feed, for type-mismatch diagnostics.
+        id: "d",
+        label: "D",
+        x: 380,
+        y: 300,
+        inputs: [{ id: "in", label: "In", type: "number" }],
+      },
     ],
     [],
   );

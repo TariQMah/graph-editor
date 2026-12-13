@@ -3,7 +3,9 @@
 import type * as React from "react";
 import {
   clearGraphEditorSelection,
+  describeGraphEditorConnectionRejection,
   findGraphEditorNodeInDirection,
+  graphEditorConnectionRejectionFallbackText,
   getGraphEditorGroupBounds,
   getGraphEditorSelectionFromBounds,
   normalizeGraphEditorBounds,
@@ -87,6 +89,26 @@ type GraphCanvasDisconnectReason =
   | "node-delete"
   | "rewire";
 
+/** How the refused connection was attempted: a pointer drop or a port activation (keyboard/click). */
+type GraphCanvasConnectionAttemptInput = "pointer" | "keyboard";
+
+/**
+ * A connection attempt that the authoritative checker (`isConnectionValid`) refused. The canvas
+ * never re-validates: `validity` is exactly what the checker returned, including any host
+ * `message`.
+ */
+type GraphCanvasConnectionRejection = {
+  /** `create` for a new connection, `rewire` when an existing edge endpoint was moved. */
+  operation: "create" | "rewire";
+  input: GraphCanvasConnectionAttemptInput;
+  connection: GraphCanvasConnection;
+  /** The rewired edge, for `operation: "rewire"`. */
+  edgeId?: string;
+  validity: GraphCanvasConnectionValidity;
+  /** The sentence the canvas shows and announces. */
+  message: string;
+};
+
 type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
   nodes: GraphCanvasNodeData[];
   edges: GraphCanvasEdge[];
@@ -126,6 +148,23 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
   onConnectionCreate?: (connection: GraphCanvasConnection) => boolean | void;
   onConnectionRewire?: (edge: GraphCanvasEdge, connection: GraphCanvasConnection) => boolean | void;
   onConnectionDelete?: (edge: GraphCanvasEdge, reason: GraphCanvasDisconnectReason) => void;
+  /**
+   * Called when `isConnectionValid` refuses a pointer or keyboard connection attempt. The canvas
+   * also shows the rejection in its polite status region (`workflow-builder-connection-status`).
+   */
+  onConnectionReject?: (rejection: GraphCanvasConnectionRejection) => void;
+  /**
+   * Replaces the shown and announced rejection sentence, for localization or domain wording.
+   * Defaults to `describeGraphCanvasConnectionRejection`.
+   */
+  getConnectionRejectionMessage?: (
+    rejection: Omit<GraphCanvasConnectionRejection, "message">,
+  ) => string;
+  /**
+   * Renders the built-in rejection status region (default true). Pass false only when the host
+   * already announces `onConnectionReject` in its own live region, to avoid double announcements.
+   */
+  showConnectionRejectionStatus?: boolean;
   minZoom?: number;
   maxZoom?: number;
   surfaceHeight?: number | string;
@@ -283,6 +322,7 @@ type GraphCanvasConnectionDrag =
       targetNodeId?: string;
       targetPortId?: string;
       targetValid?: boolean;
+      targetValidity?: GraphCanvasConnectionValidity;
     }
   | {
       type: "rewire-source";
@@ -292,6 +332,7 @@ type GraphCanvasConnectionDrag =
       targetNodeId?: string;
       targetPortId?: string;
       targetValid?: boolean;
+      targetValidity?: GraphCanvasConnectionValidity;
     }
   | {
       type: "rewire-target";
@@ -301,6 +342,7 @@ type GraphCanvasConnectionDrag =
       targetNodeId?: string;
       targetPortId?: string;
       targetValid?: boolean;
+      targetValidity?: GraphCanvasConnectionValidity;
     };
 
 type GraphCanvasPortDirection = "input" | "output";
@@ -366,6 +408,45 @@ function getGraphCanvasConnectionValidity({
       },
     },
   );
+}
+
+/**
+ * The default rejection sentence: "Cannot connect <source node> <output> to <target node> <input>:
+ * <reason>." The reason comes from `describeGraphEditorConnectionRejection`, so a host `message`
+ * on the validity is shown verbatim. Labels fall back to ids when an endpoint no longer exists.
+ */
+function describeGraphCanvasConnectionRejection({
+  nodes,
+  connection,
+  validity,
+}: {
+  nodes: ReadonlyMap<string, GraphCanvasNodeData> | readonly GraphCanvasNodeData[];
+  connection: GraphCanvasConnection;
+  validity: GraphCanvasConnectionValidity;
+}) {
+  const getNode = (nodeId: string) =>
+    "get" in nodes
+      ? (nodes as ReadonlyMap<string, GraphCanvasNodeData>).get(nodeId)
+      : (nodes as readonly GraphCanvasNodeData[]).find((node) => node.id === nodeId);
+  const describeEndpoint = (
+    nodeId: string,
+    portId: string,
+    direction: GraphCanvasPortDirection,
+  ) => {
+    const node = getNode(nodeId);
+    const port = (direction === "output" ? node?.outputs : node?.inputs)?.find(
+      (candidate) => candidate.id === portId,
+    );
+    return `${node?.label ?? nodeId} ${port?.label ?? portId}`;
+  };
+  const reason =
+    describeGraphEditorConnectionRejection({ ...validity, valid: false }) ??
+    graphEditorConnectionRejectionFallbackText;
+  return `Cannot connect ${describeEndpoint(
+    connection.sourceNodeId,
+    connection.sourcePortId,
+    "output",
+  )} to ${describeEndpoint(connection.targetNodeId, connection.targetPortId, "input")}: ${reason}.`;
 }
 
 function getGraphCanvasEdgeStatusColor(status: GraphCanvasEdge["status"]) {
@@ -1064,6 +1145,7 @@ function graphNodeSizeFallback() {
 }
 
 export {
+  describeGraphCanvasConnectionRejection,
   getGraphCanvasConnectionValidity,
   getGraphCanvasEdgeStatusColor,
   getWorkflowEdgeLine,
@@ -1095,7 +1177,9 @@ export {
 export type {
   DragState,
   GraphCanvasConnection,
+  GraphCanvasConnectionAttemptInput,
   GraphCanvasConnectionDrag,
+  GraphCanvasConnectionRejection,
   GraphCanvasConnectionValidity,
   GraphCanvasConnectionValidityInput,
   GraphCanvasDisconnectReason,

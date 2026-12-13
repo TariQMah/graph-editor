@@ -7,6 +7,7 @@ import { cn } from "@moritzbrantner/ui";
 import { normalizeGraphEditorBounds } from "../../../core";
 import {
   getWorkflowConnectionDragLine,
+  type GraphCanvasConnectionDrag,
   type GraphCanvasNodeData,
   type GraphCanvasPortPointMap,
 } from "../index-core";
@@ -140,5 +141,40 @@ export function GraphCanvasConnectionPreview({
       strokeDasharray={drag.targetValid ? undefined : "6 5"}
       strokeWidth={3}
     />
+  );
+}
+
+/**
+ * Shows, next to the pointer, why the hovered port refuses the dragged connection. It is the
+ * visual preview of the verdict the drop would report; the drop itself is announced through the
+ * canvas status region, so this hint stays out of the accessibility tree.
+ */
+export function GraphCanvasConnectionRejectionHint({
+  controller,
+  describe,
+  zIndex,
+}: {
+  controller: GraphCanvasInteractionController;
+  describe: (drag: GraphCanvasConnectionDrag) => string | null;
+  zIndex: number;
+}) {
+  const drag = useGraphCanvasInteractionSelector(controller, "connection", selectConnectionDrag);
+  if (!drag || drag.targetValid !== false || !drag.targetValidity) {
+    return null;
+  }
+  const message = describe(drag);
+  if (!message) {
+    return null;
+  }
+  return (
+    <div
+      data-slot="workflow-builder-connection-hint"
+      data-reason={drag.targetValidity.reason ?? "rejected"}
+      aria-hidden="true"
+      className="pointer-events-none absolute w-max max-w-80 rounded-md border border-l-4 border-destructive bg-background px-2 py-1 text-xs text-foreground shadow-sm"
+      style={{ left: drag.pointerPoint.x + 14, top: drag.pointerPoint.y + 18, zIndex }}
+    >
+      {message}
+    </div>
   );
 }

@@ -394,6 +394,28 @@ Connection lifecycle callbacks are split by intent:
 />
 ```
 
+`isConnectionValid` is the only connection authority. When it refuses a pointer drop or a
+keyboard attempt, the canvas shows the reason in a polite status region
+(`data-slot="workflow-builder-connection-status"`), previews it next to the pointer while a drag
+hovers the refusing port, and calls `onConnectionReject`. Each built-in reason (`cycle`,
+`duplicate`, `input-occupied`, `kind-mismatch`, `missing-node`, `missing-port`,
+`self-connection`, `type-mismatch`) has its own sentence. A checker can return a `message` with
+domain details, which the canvas shows verbatim:
+
+```tsx
+<GraphCanvas
+  nodes={nodes}
+  edges={edges}
+  isConnectionValid={(input) => {
+    const validity = getGraphCanvasConnectionValidity(input);
+    return validity.reason === "type-mismatch"
+      ? { ...validity, message: "Expected an image, received a number" }
+      : validity;
+  }}
+  onConnectionReject={(rejection) => console.log(rejection.input, rejection.message)}
+/>
+```
+
 #### Composing node content
 
 Domain editors put their own controls inside nodes through `renderNodeBody`. They don't need

@@ -26,6 +26,7 @@ import {
 import {
   GraphCanvas,
   type GraphCanvasConnection,
+  type GraphCanvasConnectionRejection,
   type GraphCanvasEdge,
   type GraphCanvasNodeData,
 } from "../../graph-canvas";
@@ -50,6 +51,8 @@ export function GraphWorkbenchCanvas<
   connectionValidationOptions,
   createEdge,
   connectDocument,
+  onConnectionReject,
+  getConnectionRejectionMessage,
   renderContextPad,
   renderCanvasOverlay,
   onCanvasContextMenuCapture,
@@ -80,6 +83,10 @@ export function GraphWorkbenchCanvas<
     edge?: GraphEditorEdge<TEdgeData>;
     connected: boolean;
   };
+  onConnectionReject?: (rejection: GraphCanvasConnectionRejection) => void;
+  getConnectionRejectionMessage?: (
+    rejection: Omit<GraphCanvasConnectionRejection, "message">,
+  ) => string;
   renderContextPad?: (
     controller: GraphWorkbenchController<TNodeData, TEdgeData, TPortType>,
   ) => React.ReactNode;
@@ -338,6 +345,8 @@ export function GraphWorkbenchCanvas<
           );
           return true;
         }}
+        onConnectionReject={onConnectionReject}
+        getConnectionRejectionMessage={getConnectionRejectionMessage}
         onConnectionDelete={(edge) => {
           controller.dispatch(
             createGraphEditorRemoveSelectionOperation<TNodeData, TEdgeData, TPortType>({

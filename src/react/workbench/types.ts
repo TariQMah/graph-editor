@@ -17,6 +17,7 @@ import {
 import { type GraphEditorLayoutOptions } from "../../layout";
 import { type GraphEditorRuntimeState } from "../../runtime";
 import { type GraphEditorOperation } from "../../operations";
+import { type GraphCanvasConnectionRejection } from "../graph-canvas/index-core";
 import { type InspectorFieldValue, type InspectorPanelSectionData } from "../inspector-panel";
 import { type GraphWorkbenchAction, type GraphWorkbenchCommandId } from "../workbench-commands";
 import {
@@ -182,6 +183,15 @@ export type GraphWorkbenchProps<
     edge?: GraphEditorEdge<TEdgeData>;
     connected: boolean;
   };
+  /**
+   * Called when the canvas refuses a pointer or keyboard connection attempt. The rejection carries
+   * the validity from `connectionValidationOptions` unchanged, including any host `message`.
+   */
+  onConnectionReject?: (rejection: GraphCanvasConnectionRejection) => void;
+  /** Replaces the rejection sentence the canvas shows and announces. */
+  getConnectionRejectionMessage?: (
+    rejection: Omit<GraphCanvasConnectionRejection, "message">,
+  ) => string;
   normalizeDocument?: (
     document: GraphEditorDocument<TNodeData, TEdgeData, TPortType>,
   ) => GraphEditorDocument<TNodeData, TEdgeData, TPortType>;
