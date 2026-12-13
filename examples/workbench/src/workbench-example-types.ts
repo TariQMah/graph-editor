@@ -1,4 +1,8 @@
-import type { GraphEditorDocument, GraphEditorNodeTemplate } from "@moritzbrantner/graph-editor";
+import type {
+  GraphEditorDocument,
+  GraphEditorNodeTemplate,
+  GraphWorkbenchProps,
+} from "@moritzbrantner/graph-editor";
 
 export type WorkflowExampleId =
   | "lead-routing"
@@ -7,7 +11,8 @@ export type WorkflowExampleId =
   | "incident-response"
   | "service-topology"
   | "checkout-state-machine"
-  | "risk-decision-tree";
+  | "risk-decision-tree"
+  | "pinned-group-layout";
 
 export type WorkflowPortType =
   | "event"
@@ -36,4 +41,6 @@ export type WorkbenchExampleDefinition = {
   tags: string[];
   document: GraphEditorDocument<WorkflowNodeData, WorkflowEdgeData, WorkflowPortType>;
   nodeTemplates: Array<GraphEditorNodeTemplate<WorkflowNodeData, WorkflowPortType>>;
+  /** Options for the built-in auto layout, e.g. pinned nodes. */
+  layoutOptions?: GraphWorkbenchProps<WorkflowNodeData>["layoutOptions"];
 };

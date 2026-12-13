@@ -14,6 +14,7 @@ import {
   type GraphEditorSelectionState,
   type GraphEditorViewport,
 } from "../../core";
+import { type GraphEditorLayoutOptions } from "../../layout";
 import { type GraphEditorRuntimeState } from "../../runtime";
 import { type GraphEditorOperation } from "../../operations";
 import { type InspectorFieldValue, type InspectorPanelSectionData } from "../inspector-panel";
@@ -184,10 +185,19 @@ export type GraphWorkbenchProps<
   normalizeDocument?: (
     document: GraphEditorDocument<TNodeData, TEdgeData, TPortType>,
   ) => GraphEditorDocument<TNodeData, TEdgeData, TPortType>;
+  /**
+   * Replaces the built-in layout. When two or more nodes are selected, `options.nodeIds` lists the
+   * selection to arrange; nodes outside it must keep their positions.
+   */
   layoutDocument?: (
     document: GraphEditorDocument<TNodeData, TEdgeData, TPortType>,
     options?: { nodeIds?: readonly string[] },
   ) => GraphEditorDocument<TNodeData, TEdgeData, TPortType>;
+  /**
+   * Options for the built-in layout, such as `pinnedNodeIds` or the group mode. The selection to
+   * arrange is supplied by the workbench.
+   */
+  layoutOptions?: Omit<GraphEditorLayoutOptions<TNodeData>, "nodeIds">;
   copySelection?: (
     document: GraphEditorDocument<TNodeData, TEdgeData, TPortType>,
     selection: GraphEditorSelectionState,
