@@ -85,6 +85,34 @@ export type GraphNodeMenuItem = {
   onSelect?: (node: GraphNodeData) => void;
 };
 
+/**
+ * A port's role in the connection gesture in progress (#49):
+ *
+ * - `origin`: the fixed end of the gesture: the output a new connection starts from, or the
+ *   endpoint an edge rewire keeps.
+ * - `compatible`: the authoritative connection checker accepts a connection to this port.
+ * - `incompatible`: the checker refuses it. The port stays a target, so activating it reports why.
+ */
+export type GraphNodePortConnectionState = "origin" | "compatible" | "incompatible";
+
+export type GraphNodePortConnectionTarget = {
+  state: GraphNodePortConnectionState;
+  /**
+   * Why an incompatible port refuses the connection, worded like the rejection the attempt would
+   * report. It is the port's tooltip and part of its accessible description.
+   */
+  message?: string;
+};
+
+/**
+ * Connection-gesture states of one node's ports by direction and port id. Ports without an entry
+ * take no part in the gesture. `GraphCanvas` derives them from `isConnectionValid`.
+ */
+export type GraphNodeConnectionTargets = {
+  input?: Readonly<Record<string, GraphNodePortConnectionTarget>>;
+  output?: Readonly<Record<string, GraphNodePortConnectionTarget>>;
+};
+
 export type GraphNodeProps<
   Inputs extends readonly GraphNodePort[] = readonly GraphNodePort[],
   Outputs extends readonly GraphNodePort[] = readonly GraphNodePort[],
@@ -120,6 +148,18 @@ export type GraphNodeProps<
   nodeBodyHeight?: GraphNodeLayoutOptions["nodeBodyHeight"];
   menuItems?: GraphNodeMenuItem[];
   menuLabel?: React.ReactNode;
+  /**
+   * Extra secondary controls in the node's one action surface (`GraphNodeActions`), before the
+   * minimize control and the menu. Like them, they show while the node is hovered, focused or
+   * selected, and stay in the tab order otherwise. Compact nodes have no action surface.
+   */
+  actions?: React.ReactNode;
+  /**
+   * Connection-gesture states of the node's ports (`GraphCanvas` passes them while a connection
+   * or rewire is in progress). Compatible ports are emphasized; incompatible ports are dimmed but
+   * keep their rejection message discoverable.
+   */
+  connectionTargets?: GraphNodeConnectionTargets;
   onNodeSelect?: (node: GraphNodeData) => void;
   /**
    * Called when the minimize control toggles. With a controlled `node.minimized` the control only
@@ -166,6 +206,58 @@ export type GraphOutputOnlyNodeProps<
 > & {
   node: GraphOutputOnlyNodeData<Outputs>;
 };
+
+/**
+ * The node-level summary of its ports' connection states: `origin` when the gesture is anchored
+ * on the node, otherwise `compatible` when any port accepts the connection, otherwise
+ * `incompatible` when its candidate ports all refuse it, and undefined outside a gesture.
+ */
+export function getGraphNodeConnectionTargetState(
+  targets: GraphNodeConnectionTargets | undefined,
+): GraphNodePortConnectionState | undefined {
+  if (!targets) {
+    return undefined;
+  }
+  const states = new Set(
+    [...Object.values(targets.input ?? {}), ...Object.values(targets.output ?? {})].map(
+      (target) => target.state,
+    ),
+  );
+  if (states.has("origin")) {
+    return "origin";
+  }
+  if (states.has("compatible")) {
+    return "compatible";
+  }
+  return states.has("incompatible") ? "incompatible" : undefined;
+}
+
+/** Classes of a port's connection dot for its connection-gesture state. */
+export function getGraphNodePortConnectionDotClassName(
+  state: GraphNodePortConnectionState | undefined,
+) {
+  if (state === "compatible") {
+    return "scale-125 ring-2 ring-emerald-600 ring-offset-1";
+  }
+  if (state === "origin") {
+    return "ring-2 ring-zinc-950 ring-offset-1";
+  }
+  // Dimming the dot rather than the row keeps label text contrast intact.
+  return state === "incompatible" ? "opacity-30 grayscale" : undefined;
+}
+
+/** The accessible description of a port's connection-gesture state. */
+export function getGraphNodePortConnectionDescription(
+  target: GraphNodePortConnectionTarget | undefined,
+) {
+  if (target?.state === "compatible") {
+    return "compatible connection target";
+  }
+  if (target?.state === "incompatible") {
+    return target.message ?? "incompatible connection target";
+  }
+  return undefined;
+}
 
 export const graphNodeControlButtonClassName =
   "inline-flex h-6 w-6 items-center justify-center rounded-md border border-zinc-300 bg-white/80 text-zinc-700 outline-none transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-zinc-950 focus-visible:ring-offset-1";

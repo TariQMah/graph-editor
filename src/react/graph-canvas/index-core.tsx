@@ -25,10 +25,12 @@ import {
 import {
   getGraphNodePortCenterOffset,
   getGraphNodeSize,
+  type GraphNodeConnectionTargets,
   type GraphNodeData as WorkflowCanvasNodeData,
   type GraphNodeLayoutOptions,
   type GraphNodePort as WorkflowCanvasNodePort,
   type GraphNodeMenuItem,
+  type GraphNodePortConnectionTarget,
 } from "../nodes";
 import type { GraphCanvasVirtualization } from "./render-plan";
 import type { GraphCanvasWorkCounters } from "./work-counters";
@@ -220,6 +222,11 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
   /** Label of the node action menu (default "Actions"). */
   nodeMenuLabel?: React.ReactNode;
   /**
+   * Extra secondary controls in each node's one action surface, before its minimize control and
+   * menu. They show while the node is hovered, focused or selected, and stay in the tab order.
+   */
+  renderNodeActions?: (context: GraphCanvasNodeBodyContext) => React.ReactNode;
+  /**
    * Replaces a node's header title, for example with an inline rename field while renaming.
    * Return undefined for the default title. The title area never starts drags.
    */
@@ -234,6 +241,8 @@ type GraphCanvasProps = Omit<React.ComponentProps<"div">, "onChange"> & {
     context: GraphCanvasNodeBodyContext & {
       port: GraphCanvasPort;
       direction: "input" | "output";
+      /** The port's state in the connection gesture in progress, if it takes part (#49). */
+      connectionTarget?: GraphNodePortConnectionTarget;
     },
   ) => React.ReactNode;
 };
@@ -266,6 +275,9 @@ export type GraphCanvasNodeProps = Omit<React.ComponentProps<"div">, "onSelect">
   getNodeMenuItems?: GraphCanvasProps["getNodeMenuItems"];
   nodeMenuLabel?: GraphCanvasProps["nodeMenuLabel"];
   renderNodeTitle?: GraphCanvasProps["renderNodeTitle"];
+  renderNodeActions?: GraphCanvasProps["renderNodeActions"];
+  /** Connection-gesture states of the node's ports (see `getGraphCanvasConnectionTargets`). */
+  connectionTargets?: GraphNodeConnectionTargets;
   onNodeSelect?: (node: GraphCanvasNodeData) => void;
   onNodeMinimizedChange?: (nodeId: string, minimized: boolean) => void;
   onStartConnection?: (nodeId: string, portId: string) => void;
@@ -459,6 +471,106 @@ function describeGraphCanvasConnectionRejection({
     connection.sourcePortId,
     "output",
   )} to ${describeEndpoint(connection.targetNodeId, connection.targetPortId, "input")}: ${reason}.`;
+}
+
+/**
+ * The connection gesture in progress: a new connection from an output (pointer drag or keyboard
+ * activation), or a drag of one endpoint of an existing edge.
+ */
+type GraphCanvasConnectionGesture =
+  | { type: "new"; sourceNodeId: string; sourcePortId: string }
+  | { type: "rewire-source" | "rewire-target"; edge: GraphCanvasEdge };
+
+/**
+ * Classifies every candidate port of a connection gesture with the authoritative checker
+ * (`isConnectionValid`) (#49). Inputs are the candidates of a new connection or a target rewire,
+ * outputs those of a source rewire; the fixed end of the gesture is the `origin`. Nothing is
+ * inferred from port colors or types: a port is `compatible` exactly when the checker accepts the
+ * connection a drop on it would make, and an `incompatible` port carries the rejection sentence
+ * from `describeRejection` (default `describeGraphCanvasConnectionRejection`).
+ *
+ * `candidateNodes` (default `nodes`) limits the classified nodes, for example to rendered ones.
+ * Nodes without a participating port have no entry.
+ */
+function getGraphCanvasConnectionTargets({
+  nodes,
+  edges,
+  gesture,
+  candidateNodes = nodes,
+  isConnectionValid = getGraphCanvasConnectionValidity,
+  describeRejection,
+}: {
+  nodes: GraphCanvasNodeData[];
+  edges: GraphCanvasEdge[];
+  gesture: GraphCanvasConnectionGesture;
+  candidateNodes?: readonly GraphCanvasNodeData[];
+  isConnectionValid?: (input: GraphCanvasConnectionValidityInput) => GraphCanvasConnectionValidity;
+  describeRejection?: (
+    connection: GraphCanvasConnection,
+    validity: GraphCanvasConnectionValidity,
+  ) => string;
+}): ReadonlyMap<string, GraphNodeConnectionTargets> {
+  const targets = new Map<string, GraphNodeConnectionTargets>();
+  const candidateDirection: GraphCanvasPortDirection =
+    gesture.type === "rewire-source" ? "output" : "input";
+  const ignoreEdgeId = gesture.type === "new" ? undefined : gesture.edge.id;
+  const origin =
+    gesture.type === "new"
+      ? { nodeId: gesture.sourceNodeId, portId: gesture.sourcePortId, direction: "output" as const }
+      : gesture.type === "rewire-target"
+        ? {
+            nodeId: gesture.edge.sourceNodeId,
+            portId: gesture.edge.sourcePortId,
+            direction: "output" as const,
+          }
+        : {
+            nodeId: gesture.edge.targetNodeId,
+            portId: gesture.edge.targetPortId,
+            direction: "input" as const,
+          };
+  const getConnection = (nodeId: string, portId: string): GraphCanvasConnection =>
+    candidateDirection === "input"
+      ? {
+          sourceNodeId: origin.nodeId,
+          sourcePortId: origin.portId,
+          targetNodeId: nodeId,
+          targetPortId: portId,
+        }
+      : {
+          sourceNodeId: nodeId,
+          sourcePortId: portId,
+          targetNodeId: origin.nodeId,
+          targetPortId: origin.portId,
+        };
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const describe =
+    describeRejection ??
+    ((connection: GraphCanvasConnection, validity: GraphCanvasConnectionValidity) =>
+      describeGraphCanvasConnectionRejection({ nodes: nodeById, connection, validity }));
+
+  for (const node of candidateNodes) {
+    const ports = (candidateDirection === "input" ? node.inputs : node.outputs) ?? [];
+    const portTargets: Record<string, GraphNodePortConnectionTarget> = {};
+    for (const port of ports) {
+      const connection = getConnection(node.id, port.id);
+      const validity = isConnectionValid({ nodes, edges, ...connection, ignoreEdgeId });
+      portTargets[port.id] = validity.valid
+        ? { state: "compatible" }
+        : { state: "incompatible", message: describe(connection, validity) };
+    }
+    const nodeTargets: GraphNodeConnectionTargets =
+      ports.length > 0 ? { [candidateDirection]: portTargets } : {};
+    if (node.id === origin.nodeId) {
+      nodeTargets[origin.direction] = {
+        ...nodeTargets[origin.direction],
+        [origin.portId]: { state: "origin" },
+      };
+    }
+    if (nodeTargets.input || nodeTargets.output) {
+      targets.set(node.id, nodeTargets);
+    }
+  }
+  return targets;
 }
 
 function getGraphCanvasEdgeStatusColor(status: GraphCanvasEdge["status"]) {
@@ -1121,6 +1233,7 @@ function graphNodeSizeFallback() {
 
 export {
   describeGraphCanvasConnectionRejection,
+  getGraphCanvasConnectionTargets,
   getGraphCanvasConnectionValidity,
   getGraphCanvasEdgeStatusColor,
   getWorkflowEdgeLine,
@@ -1153,6 +1266,7 @@ export type {
   GraphCanvasConnection,
   GraphCanvasConnectionAttemptInput,
   GraphCanvasConnectionDrag,
+  GraphCanvasConnectionGesture,
   GraphCanvasConnectionRejection,
   GraphCanvasConnectionValidity,
   GraphCanvasConnectionValidityInput,

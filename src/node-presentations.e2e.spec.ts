@@ -206,11 +206,6 @@ test("minimized and compact anchors stay connectable and accessible", async ({
   await expect(page.locator("[data-node-id='join'] [data-slot='workflow-node-port']")).toHaveCount(
     3,
   );
-  await page.getByRole("button", { name: "Start Transform Tokens" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Connect to Join Left" })).toBeEnabled();
-  await page.keyboard.press("Escape");
-
   // Drag a new connection onto the minimized node's second input dot.
   const from = (await page.getByRole("button", { name: "Start Source Count" }).boundingBox())!;
   const target = page.getByRole("button", { name: "Connect to Transform Count" });
@@ -220,6 +215,12 @@ test("minimized and compact anchors stay connectable and accessible", async ({
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await page.mouse.up();
   await expect.poll(async () => (await state(page)).edges.length).toBe(5);
+
+  // Keyboard activation right after a completed drag still starts a connection (#174).
+  await page.getByRole("button", { name: "Start Transform Tokens" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Connect to Join Left" })).toBeEnabled();
+  await page.keyboard.press("Escape");
 
   const results = await new AxeBuilder({ page })
     .include("[data-slot='workflow-builder']")

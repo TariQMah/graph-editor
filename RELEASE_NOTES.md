@@ -20,6 +20,15 @@
 
 ## Added
 
+- Generic node chrome, actions, focus and connection affordances (#49, completes #44).
+  - One contextual action surface: new `GraphNodeActions` component (`data-slot="graph-node-actions"`) holds a node's secondary controls: consumer actions from the new `GraphCanvas` `renderNodeActions(context)` (`GraphNode` `actions`), the minimize control and the menu. **Behavior change:** the surface is transparent until the node is hovered, keyboard-focused or selected, or its menu is open. It stays visible on touch screens (`pointer: coarse`), keeps its place, and keeps every action in the tab order, so Tab from the title reaches and reveals each one. In the header, the actions now sit before the category chip and the status dot, which stay persistent.
+  - **Behavior change:** a node without menu items (and without `onMenuItemSelect`) no longer renders a disabled "⋯" trigger. A node with nothing to offer has no action surface at all.
+  - Focus is distinct from selection: keyboard focus anywhere in a node draws an offset sky outline on the shell (`has-[:focus-visible]`), separate from the selected border and halo. A node can show either state, or both.
+  - Connection-target states: during a pointer drag, a keyboard-started connection, or an edge rewire, `GraphCanvas` classifies every candidate port of the rendered nodes with `isConnectionValid`, the checker a drop uses, instead of inferring compatibility from colors. Port frames, one-line port anchors and node shells carry `data-connection-target` (`origin`, `compatible` or `incompatible`). Compatible ports get an emphasized dot and row, and incompatible ports a dimmed dot. Label contrast is unchanged. An incompatible port stays enabled and its tooltip and accessible description carry the exact rejection sentence (`getConnectionRejectionMessage` applies), so the reason stays discoverable before any attempt.
+  - New exports from `/react` and the root: `GraphNodeActions`, `getGraphCanvasConnectionTargets`, `getGraphNodeConnectionTargetState`, and the `GraphNodeActionsProps`, `GraphCanvasConnectionGesture`, `GraphNodeConnectionTargets`, `GraphNodePortConnectionState` and `GraphNodePortConnectionTarget` types. New props: `GraphNode` `actions` and `connectionTargets`; `GraphCanvas`/`GraphCanvasNode` `renderNodeActions`, and `GraphCanvasNode` `connectionTargets`. `renderPortContent` receives the port's `connectionTarget`.
+  - The examples app adds a `?fixture=node-chrome` page with a canvas and a gallery of idle, selected, error, read-only and connecting node states.
+  - Work-counter baselines are unchanged.
+
 - Compact and minimized node contracts on one deterministic geometry model (#48, part of #44).
   - New `/layout` and root exports: `getGraphEditorNodePresentation(node)` returns `"default"`, `"compact"` or `"minimized"`. `getGraphEditorNodeGeometry(node, options)` returns the node's size, header and body heights, and an anchor (`portId`, `direction`, `index`, `x`, `y`) for every port. Also new: the `graphEditorNodeCompactWidth`/`Height` (240/48) and `graphEditorNodeMinimizedWidth`/`Height` (230/36) constants, and the `GraphEditorNodeGeometry`, `GraphEditorNodePortAnchor` and `GraphEditorNodePresentation` types. The geometry returns the same numbers as `getGraphEditorNodeSize` and `getGraphEditorNodePortCenterOffset`. Rendered shells, port dots, edges, snapping, bounds and the minimap all derive from it.
   - Compact (`variant: "compact"`) is an intrinsically small node: one 240×48 line with the label and a one-line port summary. It has no description, body, category chip, menu or minimize control. **Behavior change:** every port of a compact node now renders as its own edge anchor, and each side spreads its anchors evenly over the line, instead of only the first input and first output rendering while all edges met at the vertical center. A compact node ignores `minimized`. Before, it drew compact markup while edges and bounds used minimized geometry.
@@ -92,6 +101,8 @@
   persistence, interaction, hotkeys, entities, JSON helpers, browser utilities, and viewport state.
 
 ## Fixed
+
+- After a pointer-drag connection completed, the next keyboard activation (Enter/Space) of an output port no longer gets swallowed (#174). Only the click that ends the same pointer gesture is ignored.
 
 - Pressing an edge's hit path or rewire handle no longer also starts a surface pan or marquee. SVG targets were not recognized as interactive, so dragging a rewire handle with a mouse panned the canvas and detached the edge.
 

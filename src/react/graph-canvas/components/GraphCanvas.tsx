@@ -19,6 +19,7 @@ import {
 } from "../../../core";
 import {
   describeGraphCanvasConnectionRejection,
+  getGraphCanvasConnectionTargets,
   getGraphCanvasConnectionValidity,
   getGraphCanvasEdgeStatusColor,
   getGraphCanvasKeyboardDirection,
@@ -43,6 +44,7 @@ import {
   type GraphCanvasConnection,
   type GraphCanvasConnectionAttemptInput,
   type GraphCanvasConnectionDrag,
+  type GraphCanvasConnectionGesture,
   type GraphCanvasConnectionRejection,
   type GraphCanvasDisconnectReason,
   type GraphCanvasEdge,
@@ -56,7 +58,12 @@ import {
   type GraphCanvasSelection,
   type MarqueeState,
 } from "../index-core";
-import { getGraphNodeSize, isGraphNodeContentTarget, isGraphNodeDragTarget } from "../../nodes";
+import {
+  getGraphNodeSize,
+  isGraphNodeContentTarget,
+  isGraphNodeDragTarget,
+  type GraphNodeConnectionTargets,
+} from "../../nodes";
 import {
   boundsIntersect,
   createGraphCanvasEdgeIndexTracker,
@@ -167,6 +174,7 @@ export function GraphCanvas({
   getNodeMenuItems,
   nodeMenuLabel,
   renderNodeTitle,
+  renderNodeActions,
   className,
   ...props
 }: GraphCanvasProps & GraphCanvasKeyboardCancelProps) {
@@ -749,6 +757,59 @@ export function GraphCanvas({
     [formatConnectionRejection],
   );
 
+  // Connection-target states for the rendered nodes while a gesture is in progress (#49). They
+  // come from the same checker and sentences as a drop, and are recomputed per gesture, not per
+  // pointer move, so the per-node objects stay stable for memoized nodes.
+  const gestureType = connectionDrag?.type ?? (pendingConnection ? "new" : undefined);
+  const gestureSourceNodeId =
+    connectionDrag?.type === "new" ? connectionDrag.sourceNodeId : pendingConnection?.sourceNodeId;
+  const gestureSourcePortId =
+    connectionDrag?.type === "new" ? connectionDrag.sourcePortId : pendingConnection?.sourcePortId;
+  const gestureEdge = connectionDrag && connectionDrag.type !== "new" ? connectionDrag.edge : null;
+  const gestureInput: GraphCanvasConnectionAttemptInput = connectionDrag ? "pointer" : "keyboard";
+  const connectionTargets = React.useMemo(() => {
+    const gesture: GraphCanvasConnectionGesture | null =
+      readOnly || !gestureType
+        ? null
+        : gestureType === "new"
+          ? gestureSourceNodeId !== undefined && gestureSourcePortId !== undefined
+            ? { type: "new", sourceNodeId: gestureSourceNodeId, sourcePortId: gestureSourcePortId }
+            : null
+          : gestureEdge
+            ? { type: gestureType, edge: gestureEdge }
+            : null;
+    if (!gesture) {
+      return graphCanvasNoConnectionTargets;
+    }
+    return getGraphCanvasConnectionTargets({
+      nodes,
+      edges,
+      gesture,
+      candidateNodes: renderedNodes,
+      isConnectionValid,
+      describeRejection: (connection, validity) =>
+        formatConnectionRejection({
+          operation: gesture.type === "new" ? "create" : "rewire",
+          input: gestureInput,
+          connection,
+          ...(gesture.type === "new" ? {} : { edgeId: gesture.edge.id }),
+          validity,
+        }),
+    });
+  }, [
+    edges,
+    formatConnectionRejection,
+    gestureEdge,
+    gestureInput,
+    gestureSourceNodeId,
+    gestureSourcePortId,
+    gestureType,
+    isConnectionValid,
+    nodes,
+    readOnly,
+    renderedNodes,
+  ]);
+
   const addConnection = React.useCallback(
     (connection: GraphCanvasConnection, input: GraphCanvasConnectionAttemptInput) => {
       const validity = getConnectionValidity(connection);
@@ -1186,7 +1247,13 @@ export function GraphCanvas({
           "pointer",
         );
         interaction.clearConnection();
+        // Only the click the browser dispatches at the end of this same pointer gesture is
+        // swallowed: it fires in the current task, so the flag is gone before any later keyboard
+        // activation or click on a port (#174).
         suppressNextPortClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextPortClickRef.current = false;
+        }, 0);
         return completed;
       }
 
@@ -1824,6 +1891,8 @@ export function GraphCanvas({
               getNodeMenuItems={getNodeMenuItems}
               nodeMenuLabel={nodeMenuLabel}
               renderNodeTitle={renderNodeTitle}
+              renderNodeActions={renderNodeActions}
+              connectionTargets={connectionTargets.get(node.id)}
               onNodeSelect={selectNodeFromPointer}
               onNodeMinimizedChange={onNodesChange ? changeNodeMinimized : undefined}
               onStartConnection={handleStartConnection}
@@ -1866,6 +1935,9 @@ export function GraphCanvas({
     </div>
   );
 }
+
+/** Shared empty connection-target map, so idle renders pass every node the same `undefined`. */
+const graphCanvasNoConnectionTargets: ReadonlyMap<string, GraphNodeConnectionTargets> = new Map();
 
 /** Edge and group selectables for marquee selection; nodes come from the spatial index. */
 function getGraphCanvasMarqueeEdgeAndGroupItems(

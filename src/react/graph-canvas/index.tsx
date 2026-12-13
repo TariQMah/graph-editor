@@ -2,9 +2,11 @@
 
 export {
   describeGraphCanvasConnectionRejection,
+  getGraphCanvasConnectionTargets,
   getGraphCanvasConnectionValidity,
   type GraphCanvasConnection,
   type GraphCanvasConnectionAttemptInput,
+  type GraphCanvasConnectionGesture,
   type GraphCanvasConnectionRejection,
   type GraphCanvasConnectionValidity,
   type GraphCanvasConnectionValidityInput,

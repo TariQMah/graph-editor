@@ -30,18 +30,9 @@ export function GraphNodeMenu({
 }) {
   const menuLabel = typeof label === "string" ? label : "Actions";
 
+  // Without actions there is nothing to discover, so no disabled trigger clutters the header (#49).
   if (items.length === 0 && !onItemSelect) {
-    return (
-      <button
-        type="button"
-        data-slot="workflow-node-menu-trigger"
-        aria-label={`Open ${node.label} menu`}
-        className={graphNodeControlButtonClassName}
-        disabled
-      >
-        <MoreHorizontalIcon className="size-3.5" aria-hidden="true" />
-      </button>
-    );
+    return null;
   }
 
   return (
